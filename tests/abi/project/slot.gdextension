@@ -1,0 +1,6 @@
+[configuration]
+entry_symbol = "return_slot_probe"
+compatibility_minimum = "4.8"
+
+[libraries]
+macos = "res://slot.dylib"

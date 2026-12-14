@@ -41,6 +41,26 @@ the build receipt and verifies each packaged library against the compiler
 output. Run `make build` after an input change. A fresh checkout provides a
 clean build if a local cache fails verification.
 
+## Check the native API
+
+Run this optional test on Apple silicon with the [official macOS editor](https://github.com/godotengine/godot-builds/releases/tag/4.8-stable)
+matching [the engine lock](config/godot.json). It works before the iOS build.
+
+```sh
+make test-abi GODOT_BIN=/Applications/Godot.app/Contents/MacOS/Godot
+```
+
+The [probe](tests/abi) generates the editor's C header in a temporary directory
+and compiles a GDExtension at `-O0` and `-O2`. Across 36 fresh headless processes
+it checks that `get_reference_count` writes eight bytes, Boolean results write
+one byte and adjacent memory stays intact. It also checks up to 100,000
+`object_get_class_name` calls per process. Releasing the original name exactly
+once should leave zero outstanding references. The deliberate negative control
+releases only a copy and must report one outstanding reference per lookup.
+
+These are native macOS contract checks. Run separate Swift and embedded iOS
+tests to verify bindings, rendering and host lifecycle.
+
 ## Use the artifact
 
 Build before adding this local package to Xcode. A host can link the
