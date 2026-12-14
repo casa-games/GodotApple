@@ -72,6 +72,26 @@ class SourceTests(unittest.TestCase):
         payload.write_bytes(b"edited")
         self.assertNotEqual(first, runtime.write_zip(folder, self.root / "c.zip"))
 
+    def test_distribution_keeps_the_project_and_upstream_licenses(self):
+        folder = self.root / framework.FRAMEWORK
+        runtime.stage_notices(folder / "Notices")
+        expected = {
+            **source.files(source.ROOT / "notices"),
+            "NOTICE": source.sha(source.ROOT / "NOTICE"),
+            "GodotApple.txt": source.sha(source.ROOT / "LICENSE"),
+        }
+        with patch.object(toolchain, "identity", return_value={}):
+            self.assertEqual(runtime.inputs()["notices"], expected)
+        self.assertEqual(source.files(folder / "Notices"), expected)
+        archive = self.root / "demo.zip"
+        runtime.write_zip(folder, archive)
+        with zipfile.ZipFile(archive) as payload:
+            for name in ("LICENSE.txt", "SwiftGodotKit.txt", "COPYRIGHT.txt", "AUTHORS.md"):
+                self.assertEqual(payload.read(f"{folder.name}/Notices/{name}"),
+                                 (source.ROOT / "notices" / name).read_bytes())
+            self.assertEqual(payload.read(f"{folder.name}/Notices/GodotApple.txt"),
+                             (source.ROOT / "LICENSE").read_bytes())
+
     def test_unusable_replacement_keeps_last_working_framework(self):
         previous = self.root / "framework"
         previous.mkdir()

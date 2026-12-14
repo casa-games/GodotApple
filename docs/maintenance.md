@@ -51,10 +51,10 @@ A different host may need a different accessibility configuration.
    Exercise first frame, tap, cancellation, resizing, background/foreground
    and teardown. Test the simulator and an actual iPhone before claiming
    support for a release. Device linking alone cannot test Metal.
-6. Before publication confirm the license for independently authored tooling,
-   review upstream attribution and bundled notices, and record the tested
-   versions and checksums. Keep test applications and private data out of the
-   engine archive.
+6. Before publication compare the [MIT license](../LICENSE) with the archived
+   `Notices/GodotApple.txt`. Review upstream attribution and bundled notices.
+   Record the tested versions and checksums. Keep test applications and
+   private data out of the engine archive.
 
 ## Apple API checks
 

@@ -20,6 +20,13 @@ from source import BUILD, LOCK, NATIVE, PATCHES, ROOT, VERSION, files, prepare, 
 OUTPUT = BUILD / framework.FRAMEWORK
 RECEIPT = BUILD / "libgodot.json"
 NOTICES = ROOT / "notices"
+PROJECT_NOTICES = {"NOTICE": ROOT / "NOTICE", "GodotApple.txt": ROOT / "LICENSE"}
+
+
+def stage_notices(destination):
+    shutil.copytree(NOTICES, destination)
+    for filename, source in PROJECT_NOTICES.items():
+        shutil.copyfile(source, destination / filename)
 
 
 def inputs():
@@ -28,7 +35,7 @@ def inputs():
         "godot": LOCK,
         "patches": {path.name: sha(path) for path in PATCHES},
         "native": files(NATIVE),
-        "notices": {**files(NOTICES), "NOTICE": sha(ROOT / "NOTICE")},
+        "notices": {**files(NOTICES), **{name: sha(path) for name, path in PROJECT_NOTICES.items()}},
         "scripts": {path.name: sha(path) for path in (ROOT / "scripts").glob("*.py")},
         "requirements": sha(ROOT / "requirements.txt"),
         **toolchain.identity(),
@@ -61,8 +68,7 @@ def build(tree, key, jobs):
         stage = Path(scratch)
         framework.assemble(tree, stage)
         candidate = stage / framework.FRAMEWORK
-        shutil.copytree(NOTICES, candidate / "Notices")
-        shutil.copyfile(ROOT / "NOTICE", candidate / "Notices/NOTICE")
+        stage_notices(candidate / "Notices")
         empty = framework.validate(tree, candidate)
         receipt = {"inputs": key, "python": key["apple"]["python"], "files": files(candidate),
                    "symbol_free_objects": empty}

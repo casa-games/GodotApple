@@ -12,6 +12,7 @@ https://github.com/migueldeicaza/godot/compare/83dec14d549108e1f314f57c1ce7e932c
 https://github.com/migueldeicaza/SwiftGodotKit/tree/b361ea0bc752dfe3dc596c8c6d906750631aba4f
 See notices/SwiftGodotKit.txt.
 
-Casa Games extracted the iOS integration and build tooling from its
-independent app build. Included notices cover their respective upstream
-components. Keep the corresponding notices with redistributed binaries.
+The original GodotApple code and build tooling are available under the MIT
+License in LICENSE (Notices/GodotApple.txt inside the XCFramework). Upstream
+notices apply to their respective components. Keep the corresponding notices
+with redistributed binaries.

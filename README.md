@@ -12,6 +12,14 @@ files](native) connect the engine to the host. The [SDK patch](patches/ios-sdk.p
 sets deployment targets and updates Apple API calls. [NOTICE](NOTICE) credits
 the original authors.
 
+## License
+
+The original code and build tooling in GodotApple use the [MIT License](LICENSE).
+[Godot](notices/LICENSE.txt), [SwiftGodotKit](notices/SwiftGodotKit.txt) and
+[third-party components](notices/COPYRIGHT.txt) retain their own notices.
+The packaged XCFramework includes all of these in `Notices/`, with the
+GodotApple license in `GodotApple.txt`.
+
 ## Build locally
 
 Use an Apple silicon Mac with Git and the full Xcode installation selected.
