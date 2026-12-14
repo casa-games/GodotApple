@@ -1,0 +1,406 @@
+diff --git a/platform/ios/detect.py b/platform/ios/detect.py
+--- a/platform/ios/detect.py
++++ b/platform/ios/detect.py
+@@ -123,14 +123,14 @@
+ 
+     if env["simulator"]:
+         env["APPLE_PLATFORM"] = "iossimulator"
+-        env.Append(ASFLAGS=["-mios-simulator-version-min=15.0"])
+-        env.Append(CCFLAGS=["-mios-simulator-version-min=15.0"])
++        env.Append(ASFLAGS=["-mios-simulator-version-min=27.2"])
++        env.Append(CCFLAGS=["-mios-simulator-version-min=27.2"])
+         env.Append(CPPDEFINES=["IOS_SIMULATOR"])
+         env.extra_suffix = ".simulator" + env.extra_suffix
+     else:
+         env["APPLE_PLATFORM"] = "ios"
+-        env.Append(ASFLAGS=["-miphoneos-version-min=15.0"])
+-        env.Append(CCFLAGS=["-miphoneos-version-min=15.0"])
++        env.Append(ASFLAGS=["-miphoneos-version-min=27.2"])
++        env.Append(CCFLAGS=["-miphoneos-version-min=27.2"])
+     detect_darwin_sdk_path(env["APPLE_PLATFORM"], env)
+ 
+     env.Append(CCFLAGS=["-ffp-contract=off"])
+diff --git a/platform_methods.py b/platform_methods.py
+--- a/platform_methods.py
++++ b/platform_methods.py
+@@ -394,10 +394,10 @@
+         target_suffix = "macosx10.9"
+ 
+     elif apple_platform == "ios":
+-        target_suffix = "ios15.0"  # iOS 15.0 needed for SwiftUI lifecycle
++        target_suffix = "ios27.2"
+ 
+     elif apple_platform == "iossimulator":
+-        target_suffix = "ios15.0-simulator"  # iOS 15.0 needed for SwiftUI lifecycle
++        target_suffix = "ios27.2-simulator"
+ 
+     elif apple_platform == "visionos":
+         target_suffix = "xros26.0"
+diff --git a/drivers/apple_embedded/display_server_apple_embedded.h b/drivers/apple_embedded/display_server_apple_embedded.h
+--- a/drivers/apple_embedded/display_server_apple_embedded.h
++++ b/drivers/apple_embedded/display_server_apple_embedded.h
+@@ -101,6 +101,7 @@
+ 	float _calculate_current_reference_luminance() const;
+ 
+ protected:
++	static CALayer *_main_rendering_layer();
+ 	static void _bind_methods();
+ 	virtual bool _screen_hdr_is_supported() const { return false; }
+ 	virtual float _screen_potential_edr_headroom() const { return 1.0f; }
+diff --git a/drivers/apple_embedded/display_server_apple_embedded.mm b/drivers/apple_embedded/display_server_apple_embedded.mm
+--- a/drivers/apple_embedded/display_server_apple_embedded.mm
++++ b/drivers/apple_embedded/display_server_apple_embedded.mm
+@@ -176,10 +176,7 @@
+ 			return;
+ 		}
+ 
+-		double scale = 1.0;
+-#ifdef IOS_ENABLED
+-		scale = [UIScreen mainScreen].scale;
+-#endif
++		double scale = layer.contentsScale;
+ 		Size2i size = Size2i(layer.bounds.size.width, layer.bounds.size.height) * scale;
+ 		rendering_context->window_set_size(DisplayServerEnums::MAIN_WINDOW_ID, size.width, size.height);
+ 		rendering_context->window_set_vsync_mode(DisplayServerEnums::MAIN_WINDOW_ID, p_vsync_mode);
+@@ -641,16 +638,16 @@
+ 	return Point2i(0, 0);
+ }
+ 
++CALayer *DisplayServerAppleEmbedded::_main_rendering_layer() {
++	return _get_layer_from_native_surface(native_surface) ?: GDTAppDelegateService.viewController.godotView.renderingLayer;
++}
++
+ Size2i DisplayServerAppleEmbedded::screen_get_size(int p_screen) const {
+ 	p_screen = _get_screen_index(p_screen);
+ 	int screen_count = get_screen_count();
+ 	ERR_FAIL_INDEX_V(p_screen, screen_count, Size2i());
+ 
+-	CALayer *layer = _get_layer_from_native_surface(native_surface);
+-	if (!layer) {
+-		layer = GDTAppDelegateService.viewController.godotView.renderingLayer;
+-	}
+-
++	CALayer *layer = _main_rendering_layer();
+ 	if (!layer) {
+ 		return Size2i();
+ 	}
+@@ -872,15 +869,11 @@
+ 	[vc propagateUIPreferencesToRootViewController];
+ 
+ 	UIViewController *rootViewController = vc.view.window.rootViewController ?: vc;
+-	if (@available(iOS 16.0, *)) {
+-		[rootViewController setNeedsUpdateOfSupportedInterfaceOrientations];
+-		UIWindowScene *windowScene = rootViewController.view.window.windowScene;
+-		if (windowScene) {
+-			UIWindowSceneGeometryPreferencesIOS *preferences = [[UIWindowSceneGeometryPreferencesIOS alloc] initWithInterfaceOrientations:[rootViewController supportedInterfaceOrientations]];
+-			[windowScene requestGeometryUpdateWithPreferences:preferences errorHandler:nil];
+-		}
+-	} else {
+-		[UIViewController attemptRotationToDeviceOrientation];
++	[rootViewController setNeedsUpdateOfSupportedInterfaceOrientations];
++	UIWindowScene *windowScene = rootViewController.view.window.windowScene;
++	if (windowScene) {
++		UIWindowSceneGeometryPreferencesIOS *preferences = [[UIWindowSceneGeometryPreferencesIOS alloc] initWithInterfaceOrientations:[rootViewController supportedInterfaceOrientations]];
++		[windowScene requestGeometryUpdateWithPreferences:preferences errorHandler:nil];
+ 	}
+ #endif
+ }
+diff --git a/platform/ios/display_server_ios.mm b/platform/ios/display_server_ios.mm
+--- a/platform/ios/display_server_ios.mm
++++ b/platform/ios/display_server_ios.mm
+@@ -39,6 +39,16 @@
+ #import <UIKit/UIKit.h>
+ #import <sys/utsname.h>
+ 
++// The native host supplies a sublayer before its view has necessarily joined a scene.
++static UIScreen *screen_for_layer(CALayer *p_layer) {
++	for (CALayer *layer = p_layer; layer; layer = layer.superlayer) {
++		if ([layer.delegate isKindOfClass:[UIView class]]) {
++			return ((UIView *)layer.delegate).window.windowScene.screen;
++		}
++	}
++	return nil;
++}
++
+ DisplayServerIOS *DisplayServerIOS::get_singleton() {
+ 	return (DisplayServerIOS *)DisplayServerAppleEmbedded::get_singleton();
+ }
+@@ -72,19 +82,15 @@
+ 
+ 	NSString *string = [NSString stringWithCString:systemInfo.machine encoding:NSUTF8StringEncoding];
+ 	print_line(String::utf8([string UTF8String]));
+-#if __IPHONE_OS_VERSION_MAX_ALLOWED >= 270100
+-	if (@available(iOS 27.1, *)) {
+-		if (!GDTAppDelegateService.viewController.godotView.hingeClosed) {
+-			NSDictionary *iOSModelToDPI = [GDTDeviceMetrics dpiListInternal];
+-			for (NSArray *keyArray in iOSModelToDPI) {
+-				if ([keyArray containsObject:string]) {
+-					NSNumber *value = iOSModelToDPI[keyArray];
+-					return [value intValue];
+-				}
++	if (!GDTAppDelegateService.viewController.godotView.hingeClosed) {
++		NSDictionary *iOSModelToDPI = [GDTDeviceMetrics dpiListInternal];
++		for (NSArray *keyArray in iOSModelToDPI) {
++			if ([keyArray containsObject:string]) {
++				NSNumber *value = iOSModelToDPI[keyArray];
++				return [value intValue];
+ 			}
+ 		}
+ 	}
+-#endif
+ 	{
+ 		NSDictionary *iOSModelToDPI = [GDTDeviceMetrics dpiList];
+ 		for (NSArray *keyArray in iOSModelToDPI) {
+@@ -97,7 +103,7 @@
+ 
+ 	// If device wasn't found in dictionary
+ 	// make a best guess from device metrics.
+-	CGFloat scale = [UIScreen mainScreen].scale;
++	CGFloat scale = screen_get_scale(p_screen);
+ 
+ 	UIUserInterfaceIdiom idiom = [UIDevice currentDevice].userInterfaceIdiom;
+ 
+@@ -106,7 +112,7 @@
+ 			return scale == 2 ? 264 : 132;
+ 		case UIUserInterfaceIdiomPhone: {
+ 			if (scale == 3) {
+-				CGFloat nativeScale = [UIScreen mainScreen].nativeScale;
++				CGFloat nativeScale = screen_for_layer(_main_rendering_layer()).nativeScale ?: scale;
+ 				return nativeScale == 3 ? 458 : 401;
+ 			}
+ 
+@@ -122,7 +128,7 @@
+ 	int screen_count = get_screen_count();
+ 	ERR_FAIL_INDEX_V(p_screen, screen_count, SCREEN_REFRESH_RATE_FALLBACK);
+ 
+-	float fps = [UIScreen mainScreen].maximumFramesPerSecond;
++	float fps = screen_for_layer(_main_rendering_layer()).maximumFramesPerSecond ?: 60;
+ 	if ([NSProcessInfo processInfo].lowPowerModeEnabled) {
+ 		fps = 60;
+ 	}
+@@ -134,26 +140,18 @@
+ 	int screen_count = get_screen_count();
+ 	ERR_FAIL_INDEX_V(p_screen, screen_count, 1.0f);
+ 
+-	return [UIScreen mainScreen].scale;
++	CALayer *layer = _main_rendering_layer();
++	return screen_for_layer(layer).scale ?: layer.contentsScale ?: 1.0f;
+ }
+ 
+ bool DisplayServerIOS::_screen_hdr_is_supported() const {
+-	if (@available(iOS 16.0, *)) {
+-		return [UIScreen mainScreen].potentialEDRHeadroom > 1.0;
+-	}
+-	return false;
++	return _screen_potential_edr_headroom() > 1.0f;
+ }
+ 
+ float DisplayServerIOS::_screen_potential_edr_headroom() const {
+-	if (@available(iOS 16.0, *)) {
+-		return [UIScreen mainScreen].potentialEDRHeadroom;
+-	}
+-	return 1.0f;
++	return screen_for_layer(_main_rendering_layer()).potentialEDRHeadroom ?: 1.0f;
+ }
+ 
+ float DisplayServerIOS::_screen_current_edr_headroom() const {
+-	if (@available(iOS 16.0, *)) {
+-		return [UIScreen mainScreen].currentEDRHeadroom;
+-	}
+-	return 1.0f;
++	return screen_for_layer(_main_rendering_layer()).currentEDRHeadroom ?: 1.0f;
+ }
+diff --git a/drivers/apple_embedded/godot_view_apple_embedded.mm b/drivers/apple_embedded/godot_view_apple_embedded.mm
+--- a/drivers/apple_embedded/godot_view_apple_embedded.mm
++++ b/drivers/apple_embedded/godot_view_apple_embedded.mm
+@@ -128,22 +128,16 @@
+ 	last_edr_headroom = 0.0;
+ 
+ #if !defined(VISIONOS_ENABLED)
+-	self.contentScaleFactor = [UIScreen mainScreen].scale;
+-#if __IPHONE_OS_VERSION_MAX_ALLOWED >= 270100
+-	if (@available(iOS 27.1, *)) {
+-		__weak GDTView *weak_self = self;
+-		[self addInteraction:[[UIHingeInteraction alloc] initWithUpdateHandler:^(UIHingeInteraction *interaction, UIHingeInteractionUpdate *update) {
+-			if (update.hinge) {
+-				weak_self.hingeClosed = update.hinge.status == UIHingeStatusClosed;
+-			}
+-		}]];
+-	}
++	self.contentScaleFactor = self.traitCollection.displayScale ?: 1.0;
++	__weak GDTView *weak_self = self;
++	[self addInteraction:[[UIHingeInteraction alloc] initWithUpdateHandler:^(UIHingeInteraction *interaction, UIHingeInteractionUpdate *update) {
++		if (update.hinge) {
++			weak_self.hingeClosed = update.hinge.status == UIHingeStatusClosed;
++		}
++	}]];
+ #endif
+-#endif
+-
+-	if (@available(iOS 17.0, *)) {
+-		[self registerForTraitChanges:@[ [UITraitUserInterfaceStyle class] ] withTarget:self action:@selector(traitCollectionDidChangeWithView:previousTraitCollection:)];
+-	}
++
++	[self registerForTraitChanges:@[ [UITraitUserInterfaceStyle class] ] withTarget:self action:@selector(traitCollectionDidChangeWithView:previousTraitCollection:)];
+ 
+ 	[self clearTouches];
+ 
+@@ -168,21 +162,9 @@
+ 	}
+ }
+ 
+-- (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
+-	if (@available(iOS 13.0, *)) {
+-#if !defined(VISIONOS_ENABLED)
+-		[super traitCollectionDidChange:previousTraitCollection];
+-#endif
+-		[self traitCollectionDidChangeWithView:self
+-					   previousTraitCollection:previousTraitCollection];
+-	}
+-}
+-
+ - (void)traitCollectionDidChangeWithView:(UIView *)view previousTraitCollection:(UITraitCollection *)previousTraitCollection {
+-	if (@available(iOS 13.0, *)) {
+-		if ([UITraitCollection currentTraitCollection].userInterfaceStyle != previousTraitCollection.userInterfaceStyle) {
+-			[self system_theme_changed];
+-		}
++	if (view.traitCollection.userInterfaceStyle != previousTraitCollection.userInterfaceStyle) {
++		[self system_theme_changed];
+ 	}
+ }
+ 
+@@ -266,13 +248,11 @@
+ 	[self handleMotion];
+ 
+ #if !defined(VISIONOS_ENABLED)
+-	if (@available(iOS 16.0, *)) {
+-		CGFloat edr_headroom = UIScreen.mainScreen.currentEDRHeadroom;
+-		if (last_edr_headroom != edr_headroom) {
+-			last_edr_headroom = edr_headroom;
+-			if (DisplayServerAppleEmbedded::get_singleton()) {
+-				DisplayServerAppleEmbedded::get_singleton()->current_edr_headroom_changed();
+-			}
++	CGFloat edr_headroom = self.window.windowScene.screen.currentEDRHeadroom ?: 1.0;
++	if (last_edr_headroom != edr_headroom) {
++		last_edr_headroom = edr_headroom;
++		if (DisplayServerAppleEmbedded::get_singleton()) {
++			DisplayServerAppleEmbedded::get_singleton()->current_edr_headroom_changed();
+ 		}
+ 	}
+ 
+@@ -465,11 +445,7 @@
+ 	// our orientation which is not a good thing when you're trying to get
+ 	// your user to move the screen in all directions and want consistent
+ 	// output
+-#if defined(VISIONOS_ENABLED)
+-	UIInterfaceOrientation interfaceOrientation = [UIApplication sharedApplication].delegate.window.windowScene.effectiveGeometry.interfaceOrientation;
+-#else
+-	UIInterfaceOrientation interfaceOrientation = [UIApplication sharedApplication].delegate.window.windowScene.interfaceOrientation;
+-#endif
++	UIInterfaceOrientation interfaceOrientation = self.window.windowScene.effectiveGeometry.interfaceOrientation;
+ 
+ 	switch (interfaceOrientation) {
+ 		case UIInterfaceOrientationLandscapeLeft: {
+diff --git a/drivers/apple_embedded/godot_view_controller.mm b/drivers/apple_embedded/godot_view_controller.mm
+--- a/drivers/apple_embedded/godot_view_controller.mm
++++ b/drivers/apple_embedded/godot_view_controller.mm
+@@ -224,11 +224,7 @@
+ 	[self.godotLoadingOverlay removeFromSuperview];
+ 	self.godotLoadingOverlay = nil;
+ 
+-#if defined(VISIONOS_ENABLED)
+ 	UIInterfaceOrientation orientation = self.view.window.windowScene.effectiveGeometry.interfaceOrientation;
+-#else
+-	UIInterfaceOrientation orientation = self.view.window.windowScene.interfaceOrientation;
+-#endif
+ 	int out = DisplayServerEnums::SENSOR_ORIENTATION_UNDEFINED;
+ 	if (UIInterfaceOrientationIsPortrait(orientation)) {
+ 		out = DisplayServerEnums::SENSOR_ORIENTATION_PORTRAIT;
+@@ -293,7 +289,7 @@
+ 	[coordinator animateAlongsideTransition:nil
+ 								 completion:^(id<UIViewControllerTransitionCoordinatorContext> context) {
+ 									 // Get the new interface orientation after rotation completes (iOS only)
+-									 UIInterfaceOrientation orientation = self.view.window.windowScene.interfaceOrientation;
++									 UIInterfaceOrientation orientation = self.view.window.windowScene.effectiveGeometry.interfaceOrientation;
+ 
+ 									 // Notify camera server of orientation change
+ 									 CameraServer *camera_server = CameraServer::get_singleton();
+diff --git a/modules/camera/camera_apple.mm b/modules/camera/camera_apple.mm
+--- a/modules/camera/camera_apple.mm
++++ b/modules/camera/camera_apple.mm
+@@ -532,7 +532,7 @@
+ 	UIWindow *window = [UIApplication sharedApplication].delegate.window;
+ 	UIWindowScene *windowScene = window.windowScene;
+ 	if (windowScene) {
+-		orientation = windowScene.interfaceOrientation;
++		orientation = windowScene.effectiveGeometry.interfaceOrientation;
+ 	}
+ 	handle_display_rotation_change((int)orientation);
+ #endif // IOS_ENABLED
+diff --git a/drivers/apple_embedded/os_apple_embedded.mm b/drivers/apple_embedded/os_apple_embedded.mm
+--- a/drivers/apple_embedded/os_apple_embedded.mm
++++ b/drivers/apple_embedded/os_apple_embedded.mm
+@@ -384,13 +384,16 @@
+ 	NSString *urlPath = [[NSString alloc] initWithUTF8String:p_uri.utf8().get_data()];
+ 	NSURL *url = [NSURL URLWithString:urlPath];
+ 
+-	if (![[UIApplication sharedApplication] canOpenURL:url]) {
++	if (!url.scheme.length) {
+ 		return ERR_CANT_OPEN;
+ 	}
+ 
+-	print_verbose(vformat("Opening URL %s", p_uri));
+-
+-	[[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
++	// OK means UIKit accepted the request. Delivery is asynchronous.
++	[[UIApplication sharedApplication] openURL:url options:@{} completionHandler:^(BOOL success) {
++		if (!success) {
++			NSLog(@"Godot could not open the requested URL");
++		}
++	}];
+ 
+ 	return OK;
+ }
+diff --git a/drivers/apple_embedded/godot_app_delegate_service_apple_embedded.mm b/drivers/apple_embedded/godot_app_delegate_service_apple_embedded.mm
+--- a/drivers/apple_embedded/godot_app_delegate_service_apple_embedded.mm
++++ b/drivers/apple_embedded/godot_app_delegate_service_apple_embedded.mm
+@@ -94,7 +94,12 @@
+ 	[[NSNotificationCenter defaultCenter]
+ 			addObserver:self
+ 			   selector:@selector(onAudioInterruption:)
+-				   name:AVAudioSessionInterruptionNotification
++				   name:AVAudioSessionDidBecomeInactiveNotification
++				 object:[AVAudioSession sharedInstance]];
++	[[NSNotificationCenter defaultCenter]
++			addObserver:self
++			   selector:@selector(onAudioResumption:)
++				   name:AVAudioSessionResumptionRecommendationNotification
+ 				 object:[AVAudioSession sharedInstance]];
+ 
+ 	int sessionCategorySetting = GLOBAL_GET("audio/general/ios/session_category");
+@@ -128,14 +133,17 @@
+ }
+ 
+ - (void)onAudioInterruption:(NSNotification *)notification {
+-	if ([notification.name isEqualToString:AVAudioSessionInterruptionNotification]) {
+-		if ([[notification.userInfo valueForKey:AVAudioSessionInterruptionTypeKey] isEqualToNumber:[NSNumber numberWithInt:AVAudioSessionInterruptionTypeBegan]]) {
+-			NSLog(@"Audio interruption began");
+-			OS_AppleEmbedded::get_singleton()->audio_driver_stop();
+-		} else if ([[notification.userInfo valueForKey:AVAudioSessionInterruptionTypeKey] isEqualToNumber:[NSNumber numberWithInt:AVAudioSessionInterruptionTypeEnded]]) {
+-			NSLog(@"Audio interruption ended");
+-			OS_AppleEmbedded::get_singleton()->audio_driver_start();
+-		}
++	if (OS_AppleEmbedded *os = OS_AppleEmbedded::get_singleton()) {
++		os->audio_driver_stop();
++	}
++}
++
++- (void)onAudioResumption:(NSNotification *)notification {
++	AVAudioSessionResumptionContext *context = notification.userInfo[AVAudioSessionResumptionContextKey];
++	OS_AppleEmbedded *os = OS_AppleEmbedded::get_singleton();
++	if (os && context.recommendation == AVAudioSessionResumptionRecommendationShouldResume &&
++			[[AVAudioSession sharedInstance] setActive:YES error:nil]) {
++		os->audio_driver_start();
+ 	}
+ }
+ 

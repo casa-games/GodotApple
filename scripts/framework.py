@@ -6,6 +6,7 @@ import shutil
 import subprocess
 
 from source import BUILD, LOCK, VERSION, sha
+from toolchain import APPLE, PYTHON
 
 FLAGS = {
     # Leaving RenderingDevice on can choose Mobile on a simulator with no
@@ -27,16 +28,45 @@ def library_path(tree, platform):
     return tree / f"bin/libgodot.ios.template_release.arm64{suffix}.a"
 
 
+def compile_targets(tree, flags, jobs, log, targets=()):
+    # An incremental retry could omit a previously warned translation unit.
+    failed = tree / ".scons-rejected"
+    if failed.exists():
+        raise ValueError(f"Previous build reported diagnostics. Move {tree} aside for a fresh compilation.")
+    command = [PYTHON, "-IB", "-m", "SCons", *COMMON, *flags, f"-j{jobs}", *targets]
+    with log.open("w") as output:
+        result = subprocess.run(command, cwd=tree, stdout=output, stderr=subprocess.STDOUT)
+    diagnostics = [s for s in log.read_text().splitlines() if re.search(r"warning:|error:", s, re.I)]
+    if diagnostics:
+        failed.touch()
+        raise ValueError(f"{len(diagnostics)} diagnostics in {log}. First: {diagnostics[0]}")
+    result.check_returncode()
+
+
 def build(tree, jobs):
     for platform, flags in FLAGS.items():
         log = BUILD / f"{platform}.log"
         print(f"Compiling Godot {VERSION} for iOS {platform}. Log at {log}", flush=True)
-        command = [BUILD / "venv/bin/python", "-IB", "-m", "SCons", *COMMON, *flags, f"-j{jobs}"]
-        with log.open("w") as output:
-            subprocess.run(command, cwd=tree, stdout=output, stderr=subprocess.STDOUT, check=True)
-        diagnostics = [s for s in log.read_text().splitlines() if "warning:" in s.lower()]
-        if diagnostics:
-            raise ValueError(f"{len(diagnostics)} warnings in {log}. First warning: {diagnostics[0]}")
+        compile_targets(tree, flags, jobs, log)
+
+
+def probe_metal(tree, jobs):
+    """Compile representative device objects without the OpenGL renderer."""
+    names = ("platform/ios/display_layer_ios", "platform/ios/libgodot_ios", "platform/ios/display_server_ios",
+             "drivers/apple_embedded/display_server_apple_embedded",
+             "drivers/apple_embedded/godot_app_delegate_service_apple_embedded",
+             "drivers/metal/rendering_context_driver_metal")
+    targets = [f"bin/obj/{name}.ios.template_release.arm64.o" for name in names]
+    compile_targets(tree, [*FLAGS["device"], "opengl3=no"], jobs, BUILD / "metal-only.log", targets)
+    symbols = set()
+    for name in targets:
+        path = tree / name
+        load_commands = subprocess.check_output(["xcrun", "otool", "-l", path], text=True)
+        validate_target(load_commands, name, "device")
+        symbols.update(subprocess.check_output(["xcrun", "nm", "-u", path], text=True).splitlines())
+    if "_OBJC_CLASS_$_CAMetalLayer" not in symbols or any(re.search(r"^_gl[A-Z]|EAGLContext", s) for s in symbols):
+        raise ValueError("Unexpected graphics imports in the Metal-only probe")
+    print(f"Verified {len(names)} Metal-only device objects. No app linked or executed.")
 
 
 def assemble(tree, stage):
@@ -77,15 +107,36 @@ def empty_objects(names):
     return re.findall(r"^(.+\.o):\n(?=\n|\Z)", names, re.MULTILINE)
 
 
+def validate_objects(commands, members, platform):
+    """Require one correctly targeted LC_BUILD_VERSION for each archive member."""
+    # otool can skip non-Mach-O members. Cross-check the complete ar inventory.
+    blocks = re.split(r"^.+\.a\((.+)\):\n", commands, flags=re.MULTILINE)
+    if not members or blocks[1::2] != members:
+        raise ValueError(f"Missing or unexpected Mach-O members in {platform} archive")
+    for name, block in zip(members, blocks[2::2], strict=True):
+        validate_target(block, name, platform)
+
+
+def validate_target(block, name, platform):
+    expected = {"platform": {"simulator": "7", "device": "2"}[platform],
+                "minos": APPLE["ios"], "sdk": APPLE["ios"]}
+    builds = re.findall(r"^ +cmd LC_BUILD_VERSION\n(.*?)(?=^Load command |\Z)", block,
+                        flags=re.DOTALL | re.MULTILINE)
+    if len(builds) != 1:
+        raise ValueError(f"{platform} {name} expected exactly one LC_BUILD_VERSION")
+    fields = re.findall(r"^ +(platform|minos|sdk) +(.+)$", builds[0], flags=re.MULTILINE)
+    if len(fields) != 3 or dict(fields) != expected:
+        raise ValueError(f"{platform} {name} expected {expected}, found {fields}")
+
+
 def validate_platform(library, platform):
-    # Both archives are arm64. Inspect Mach-O platforms, not just the plist.
     if subprocess.check_output(["xcrun", "lipo", "-archs", library], text=True).split() != ["arm64"]:
         raise ValueError(f"Unexpected architecture in {library}")
+    names = subprocess.check_output(["xcrun", "ar", "-t", library], text=True).splitlines()
+    members = [name for name in names if name not in {"__.SYMDEF", "__.SYMDEF SORTED"}]
     commands = subprocess.check_output(["xcrun", "otool", "-l", library], text=True)
-    platforms = set(re.findall(r"^ +platform +([0-9]+)$", commands, re.MULTILINE))
-    # Mach-O loader.h PLATFORM_IOSSIMULATOR and PLATFORM_IOS.
-    if platforms != ({"7"} if platform == "simulator" else {"2"}):
-        raise ValueError(f"{platform} archive has incorrect Mach-O platforms: {platforms}")
+    validate_objects(commands, members, platform)
+    print(f"Verified {len(members)} {platform} objects for iOS {APPLE['ios']} and matching SDK.")
 
 
 def validate(tree, framework):
@@ -94,11 +145,12 @@ def validate(tree, framework):
     for platform in FLAGS:
         folder = framework / ("ios-arm64-simulator" if platform == "simulator" else "ios-arm64")
         library = folder / LIBRARY
-        if sha(library) != sha(library_path(tree, platform)):
+        if tree is not None and sha(library) != sha(library_path(tree, platform)):
             raise ValueError(f"{platform} archive differs from the SCons output")
         for file in HEADERS:
-            header = tree / ("core/extension/libgodot.h" if file == "libgodot.h" else file)
-            if sha(header) != sha(folder / "Headers" / file):
+            relative = "core/extension/libgodot.h" if file == "libgodot.h" else file
+            candidate = folder / "Headers" / file
+            if not candidate.is_file() or (tree is not None and sha(tree / relative) != sha(candidate)):
                 raise ValueError(f"{platform} header differs from the build: {file}")
         validate_platform(library, platform)
         with library.open("rb") as stream, mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_READ) as data:

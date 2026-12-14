@@ -14,7 +14,8 @@ import tempfile
 import zipfile
 
 import framework
-from source import BUILD, LOCK, NATIVE, PATCH, ROOT, VERSION, files, prepare, sha
+import toolchain
+from source import BUILD, LOCK, NATIVE, PATCHES, ROOT, VERSION, files, prepare, sha
 
 OUTPUT = BUILD / framework.FRAMEWORK
 RECEIPT = BUILD / "libgodot.json"
@@ -25,14 +26,12 @@ def inputs():
     # Capture the compiler and SDK, not the machine's absolute paths.
     return {
         "godot": LOCK,
-        "patch": sha(PATCH),
+        "patches": {path.name: sha(path) for path in PATCHES},
         "native": files(NATIVE),
         "notices": {**files(NOTICES), "NOTICE": sha(ROOT / "NOTICE")},
         "scripts": {path.name: sha(path) for path in (ROOT / "scripts").glob("*.py")},
         "requirements": sha(ROOT / "requirements.txt"),
-        "xcode": subprocess.check_output(["xcodebuild", "-version"], text=True).strip(),
-        "sdk": {name: subprocess.check_output(["xcrun", "--sdk", name, "--show-sdk-build-version"],
-                                               text=True).strip() for name in ("iphoneos", "iphonesimulator")},
+        **toolchain.identity(),
         "options": {name: framework.COMMON + flags for name, flags in framework.FLAGS.items()},
     }
 
@@ -40,18 +39,6 @@ def inputs():
 def source_dir(key):
     encoded = json.dumps(key, sort_keys=True).encode()
     return BUILD / f"godot-{VERSION}-{hashlib.sha256(encoded).hexdigest()[:16]}"
-
-
-def install_tools():
-    python = BUILD / "venv/bin/python"
-    if not python.is_file():
-        subprocess.run(["uv", "venv", "--no-config", "--no-project", "--no-python-downloads",
-                        "--python", sys.executable, python.parent.parent], check=True)
-    subprocess.run(["uv", "pip", "sync", "--no-config", "--no-python-downloads", "--python", python,
-                    "--strict", "--only-binary", ":all:", "--require-hashes", ROOT / "requirements.txt"],
-                   check=True)
-    return subprocess.check_output([python, "-IB", "-c", "import platform; print(platform.python_version())"],
-                                   text=True).strip()
 
 
 def replace_dir(candidate, target):
@@ -68,7 +55,7 @@ def replace_dir(candidate, target):
 
 
 def build(tree, key, jobs):
-    python = install_tools()
+    toolchain.install_tools()
     framework.build(tree, jobs)
     with tempfile.TemporaryDirectory(dir=BUILD) as scratch:
         stage = Path(scratch)
@@ -77,7 +64,8 @@ def build(tree, key, jobs):
         shutil.copytree(NOTICES, candidate / "Notices")
         shutil.copyfile(ROOT / "NOTICE", candidate / "Notices/NOTICE")
         empty = framework.validate(tree, candidate)
-        receipt = {"inputs": key, "python": python, "files": files(candidate), "symbol_free_objects": empty}
+        receipt = {"inputs": key, "python": key["apple"]["python"], "files": files(candidate),
+                   "symbol_free_objects": empty}
         if inputs() != key:
             raise ValueError("Engine inputs changed during compilation. Retry make build.")
         receipt_file = stage / RECEIPT.name
@@ -111,18 +99,38 @@ def write_zip(folder, archive):
     return sha(archive)
 
 
-def run(action, jobs):
+def verify_artifact(folder, expected):
+    if folder.is_symlink() or not folder.is_dir():
+        raise ValueError(f"Expected a regular XCFramework directory at {folder}")
+    receipt = json.loads((folder.parent / RECEIPT.name).read_text())
+    if (receipt["inputs"] != expected or receipt["python"] != expected["apple"]["python"]
+            or files(folder) != receipt["files"]):
+        raise ValueError("Build inputs or framework changed. Run make build.")
+    return receipt
+
+
+def run(action, jobs, folder=OUTPUT):
+    if action == "doctor":
+        print(json.dumps(toolchain.identity(), indent=2))
+        return
     key = inputs()
+    if action == "probe-metal":
+        tree = source_dir({**key, "probe": "metal-only"})
+        prepare(tree, offline=False)
+        toolchain.install_tools()
+        framework.probe_metal(tree, jobs)
+        return
     tree = source_dir(key)
     if action == "build":
         prepare(tree, offline=False)
         build(tree, key, jobs)
         return
-    receipt = json.loads(RECEIPT.read_text())
-    if key != receipt["inputs"] or files(OUTPUT) != receipt["files"]:
-        raise ValueError("Build inputs or framework changed. Run make build.")
-    prepare(tree, offline=True)
-    if framework.validate(tree, OUTPUT) != receipt["symbol_free_objects"]:
+    receipt = verify_artifact(folder, key)
+    if action == "verify-artifact":
+        tree = None
+    else:
+        prepare(tree, offline=True)
+    if framework.validate(tree, folder) != receipt["symbol_free_objects"]:
         raise ValueError("Unexpected change in symbol-free archive members")
     if action == "package":
         package()
@@ -130,9 +138,12 @@ def run(action, jobs):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("build", "verify", "package"))
+    parser.add_argument("action", choices=("doctor", "probe-metal", "build", "verify", "verify-artifact", "package"))
     parser.add_argument("-j", type=int, default=os.cpu_count() or 4)
+    parser.add_argument("--framework", type=Path, help="XCFramework for verify-artifact")
     args = parser.parse_args()
+    if args.framework and args.action != "verify-artifact":
+        parser.error("--framework requires verify-artifact")
     if args.j < 1:
         parser.error("Specify a positive number of build jobs.")
     if sys.platform != "darwin" or platform.machine() != "arm64":
@@ -141,8 +152,8 @@ if __name__ == "__main__":
         BUILD.mkdir(exist_ok=True)
         with (BUILD / "build.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            run(args.action, args.j)
+            run(args.action, args.j, args.framework or OUTPUT)
     except BlockingIOError:
         sys.exit("A GodotApple build is already running.")
-    except (OSError, ValueError, KeyError, subprocess.CalledProcessError, plistlib.InvalidFileException) as error:
+    except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError, plistlib.InvalidFileException) as error:
         sys.exit(f"GodotApple: {error}")

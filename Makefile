@@ -1,11 +1,16 @@
-PYTHON ?= python3
+export PATH := /opt/homebrew/bin:$(PATH)
+PYTHON ?= python3.15
 JOBS ?= 6
 GODOT_BIN ?= /Applications/Godot.app/Contents/MacOS/Godot
 
-.PHONY: build verify package test test-abi
+.PHONY: doctor build verify verify-artifact package test test-abi probe-metal
 
-build verify package:
+build verify package doctor probe-metal:
 	$(PYTHON) -EBs scripts/runtime.py $@ -j $(JOBS)
+
+FRAMEWORK ?= build/libgodot.xcframework
+verify-artifact:
+	$(PYTHON) -EBs scripts/runtime.py $@ --framework "$(FRAMEWORK)"
 
 test:
 	$(PYTHON) -EBs -m unittest discover -s tests -v

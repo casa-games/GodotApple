@@ -48,6 +48,7 @@ def run(executable, work):
     home.mkdir()
     env = dict(os.environ, HOME=str(home), CFFIXED_USER_HOME=str(home), TMPDIR=str(work))
     lock = json.loads((HERE.parents[1] / "config/godot.json").read_text())
+    apple = json.loads((HERE.parents[1] / "config/apple.json").read_text())
     expected = lock["version"].replace("-", ".") + ".official." + lock["revision"][:9]
     host = subprocess.check_output([executable, "--version"], cwd=work, env=env, text=True, timeout=30).strip()
     if host != expected:
@@ -61,7 +62,8 @@ def run(executable, work):
     (project / ".godot/extension_list.cfg").write_text("res://slot.gdextension\n")
     launches = 0
     for opt in ("-O0", "-O2"):
-        subprocess.run(["clang", "-std=c17", opt, "-Wall", "-Wextra", "-Werror", "-dynamiclib",
+        subprocess.run(["xcrun", "clang", "-target", f"arm64-apple-macosx{apple['macos']}",
+                        "-std=c17", opt, "-Wall", "-Wextra", "-Werror", "-dynamiclib",
                         "-I.", HERE / "slot.c", "-o", project / "slot.dylib"],
                        cwd=work, env=env, check=True)
         for mode, calls in itertools.product(MATRIX, LOOKUPS):

@@ -12,7 +12,7 @@ LOCK = json.loads((ROOT / "config/godot.json").read_text())
 VERSION = LOCK["version"]
 ARCHIVE = BUILD / f"godot-{VERSION}.tar.xz"
 URL = f"https://github.com/godotengine/godot-builds/releases/download/{VERSION}/{ARCHIVE.name}"
-PATCH = ROOT / "patches/ios-embedding.patch"
+PATCHES = [ROOT / "patches" / name for name in ("ios-embedding.patch", "ios-sdk.patch")]
 NATIVE = ROOT / "native"
 
 
@@ -56,7 +56,7 @@ def extract(stage):
     # The release archive contains only a HEAD file. Never apply patches to
     # the outer Git repository, even if invoked from a Git hook.
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    subprocess.run(["git", "apply", "--whitespace=error", PATCH], cwd=tree,
+    subprocess.run(["git", "apply", "--whitespace=error", *PATCHES], cwd=tree,
                    env={**env, "GIT_CEILING_DIRECTORIES": str(stage)}, check=True)
     for name in files(NATIVE):
         # Reject a future release that already implements the same file.
