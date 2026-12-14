@@ -934,3 +934,18 @@ diff --git a/methods.py b/methods.py
          try:
              git_timestamp = subprocess.check_output(
                  ["git", "log", "-1", "--pretty=format:%ct", "--no-show-signature", git_hash], encoding="utf-8"
+diff --git a/platform_methods.py b/platform_methods.py
+--- a/platform_methods.py
++++ b/platform_methods.py
+@@ -231,7 +231,10 @@
+         libtool = "$APPLE_TOOLCHAIN_PATH/usr/bin/${apple_target_triple}libtool"
+     else:
+         libtool = "$APPLE_TOOLCHAIN_PATH/usr/bin/libtool"
+-    env.Execute(
++    # Godot includes feature-gated objects with no exported symbols. Apple
++    # libtool merges all archives here, after per-module compilation.
++    libtool += " -no_warning_for_no_symbols"
++    return env.Execute(
+         libtool + ' -static -o "' + lib_path + '" ' + " ".join([('"' + lib.srcnode().abspath + '"') for lib in source])
+     )
+ 
