@@ -7,27 +7,33 @@ SwiftGodotKit hosts the engine in a native view.
 
 This repository starts from the [official Godot source archive](https://github.com/godotengine/godot-builds/releases/tag/4.8-stable).
 The [version lock](config/godot.json) records the archive checksum and engine
-revision. The Apple changes live in [one patch](patches/ios-embedding.patch)
-and [five native files](native). [NOTICE](NOTICE) credits the original authors.
+revision. The [embedding patch](patches/ios-embedding.patch) and [native
+files](native) connect the engine to the host. The [SDK patch](patches/ios-sdk.patch)
+sets deployment targets and updates Apple API calls. [NOTICE](NOTICE) credits
+the original authors.
 
 ## Build locally
 
-Use an Apple Silicon Mac with the full Xcode installation selected, both iOS
-SDKs, Git, Python 3.11 or newer, and uv. The initial build downloads the locked
-source archive and an SCons wheel. No application, signing identity or external
-checkout is required.
+Use an Apple silicon Mac with Git and the full Xcode installation selected.
+[The Apple toolchain lock](config/apple.json) pins macOS 27.2.1, Xcode 27.2,
+macOS and iOS SDKs 27.2, Apple Swift 6.4.2, Python 3.15.3 and uv 0.13.15.
+Both the simulator and device builds target iOS 27.2. Run `make doctor` to
+check the selected tools and deployment declarations before downloading the
+locked source archive and SCons wheel. No app or signing identity is required.
 
 ```sh
+make doctor
 make test
 make build
 make verify
 ```
 
-Set `JOBS=3` to reduce parallel compilation or `PYTHON=python3.14` to select a
-Python executable. The default is six jobs and `python3`. SCons runs from
-`build/venv` with the wheel hash in [requirements.txt](requirements.txt).
-A fresh machine can take several minutes to compile both slices. Follow
-`build/simulator.log` and `build/device.log` for progress.
+The defaults are six jobs, `python3.15` and `uv`, with `/opt/homebrew/bin`
+first on the search path. Override them with `JOBS=3`, `PYTHON=/path/to/python3.15`
+or `UV=/path/to/uv`. The build refreshes its private `build/venv` if the
+interpreter changes and syncs the SCons wheel against the hash in
+[requirements.txt](requirements.txt). Follow `build/simulator.log` and
+`build/device.log` during compilation.
 
 | Output | Contents |
 | --- | --- |
@@ -36,10 +42,20 @@ A fresh machine can take several minutes to compile both slices. Follow
 | `build/dist/` | Local ZIP, build receipt and SHA-256 checksums after packaging |
 
 `make verify` works offline against the local build directory. It extracts the
-pinned source again, applies the adapter, compares the cached inputs, checks
-the build receipt and verifies each packaged library against the compiler
-output. Run `make build` after an input change. A fresh checkout provides a
-clean build if a local cache fails verification.
+pinned source again, applies both patches, compares the cached inputs and
+verifies the packaged libraries and headers against the compiler output.
+Run `make build` after an input change.
+
+For a quick check of a staged copy on the same toolchain, keep `libgodot.json`
+beside the XCFramework and run the following command.
+
+```sh
+make verify-artifact FRAMEWORK=/path/to/libgodot.xcframework
+```
+
+Both checks validate the receipt, file hashes, entry points and deployment
+metadata of every archive member. The quick check skips source extraction
+and comparison with the build tree. Use the full check before packaging.
 
 ## Check the native API
 
@@ -95,6 +111,11 @@ immutable release URL and checksum for each future payload.
 | --- | --- | --- |
 | iOS device | arm64 | Metal with RenderingDevice enabled |
 | iOS Simulator | arm64 | OpenGL ES with Metal and RenderingDevice disabled |
+
+`make probe-metal` compiles six representative device objects in a separate
+build tree with OpenGL disabled. It checks for a Metal layer reference and
+unexpected OpenGL imports. It leaves the packaged renderer settings intact.
+A complete engine link and a rendered frame on a device are separate checks.
 
 The simulator uses a different renderer. Forcing Mobile in a shared project
 can select a driver before the simulator's OpenGL surface is ready. Launch
