@@ -5,6 +5,10 @@ startup and gives Godot a rendering layer. The artifact is a two-slice
 `libgodot.xcframework` with C headers. SwiftGodot provides Swift bindings.
 SwiftGodotKit hosts the engine in a native view.
 
+For the SwiftUI sample, follow the [SwiftGodotKit setup guide](https://github.com/casa-games/SwiftGodotKit#start-here).
+It pins all three source revisions and stages the library before Xcode opens
+the package. The instructions below build the native engine on its own.
+
 This repository starts from the [official Godot source archive](https://github.com/godotengine/godot-builds/releases/tag/4.8-stable).
 The [version lock](config/godot.json) records the archive checksum and engine
 revision. The [embedding patch](patches/ios-embedding.patch) and [native
