@@ -15,8 +15,9 @@ A different host may need a different accessibility configuration.
 ## Toolchain upgrades
 
 1. Update [the host and SDK versions](../config/apple.json) and
-   [SwiftPM declarations](../Package.swift) together. The host OS patch
-   version can differ from the macOS SDK. Set the iOS floor to the selected
+   [SwiftPM declarations](../Package.swift) together. The `macos` field sets
+   the minimum host and ABI probe target. Keep the SDK version independent.
+   An OS patch alone does not require a new minimum. Set the iOS floor to the selected
    iOS SDK version for both simulator and device.
 2. Update all six targets in [the SDK patch](../patches/ios-sdk.patch).
    SCons uses separate flags for assembly and C/C++ on each platform.
@@ -25,7 +26,8 @@ A different host may need a different accessibility configuration.
 3. Refresh [the SCons version and wheel hash](../requirements.txt) from the
    verified wheel. Run `make doctor` to check the installed tools and all
    declarations. The receipt includes SDK build identifiers, compiler versions,
-   Python and uv executable hashes, and the versions in `inputs.apple`.
+   Python and uv executable hashes, and the configuration in `inputs.apple`.
+   The observed `inputs.os_version` and `inputs.os_build` identify the build host.
 4. Rebuild both slices and repeat the checks below. A stale interpreter in
    `build/venv` triggers environment recreation. A linked or unrecognized
    environment stops the build so the owner can inspect it first.

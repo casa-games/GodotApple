@@ -180,6 +180,39 @@ class IntegrationContractTests(unittest.TestCase):
 
 
 class ToolchainTests(unittest.TestCase):
+    def test_macos_floor_compares_release_components(self):
+        with patch.dict(toolchain.APPLE, {"macos": "27.2"}):
+            for value in ("27.2", "27.2.0", "27.2.1", "27.2.12", "27.3", "27.10", "28.0"):
+                with self.subTest(value=value), patch.object(toolchain, "output", return_value=value):
+                    self.assertEqual(toolchain.host_version(), value)
+            for value in ("26.12", "27.0.1", "27.1.99", "27", "27.2 beta", "27.2.1.2", "27.x", ""):
+                with self.subTest(value=value), patch.object(toolchain, "output", return_value=value), self.assertRaises(ValueError):
+                    toolchain.host_version()
+
+    def test_patch_upgrade_keeps_the_floor_but_changes_build_provenance(self):
+        apple = toolchain.APPLE
+        observed = iter(["27.2", "27.2.1"])
+
+        def output(*command):
+            if command == ("sw_vers", "-productVersion"):
+                return next(observed)
+            if command[-1] == "--show-sdk-version":
+                return apple["macos_sdk"] if command[2] == "macosx" else apple["ios"]
+            return {
+                "xcodebuild": "Xcode " + apple["xcode"],
+                "xcrun": f"Apple Swift version {apple['swift']} (test)",
+                "sw_vers": "test-build",
+                sys.executable: "uv " + apple["uv"],
+            }[command[0]]
+
+        with patch.object(toolchain, "output", side_effect=output), \
+                patch.object(toolchain.shutil, "which", return_value=sys.executable), \
+                patch.object(toolchain.platform, "python_version", return_value=apple["python"]):
+            first, second = runtime.inputs(), runtime.inputs()
+        self.assertEqual(first["apple"], second["apple"])
+        self.assertEqual((first["os_version"], second["os_version"]), ("27.2", "27.2.1"))
+        self.assertNotEqual(runtime.source_dir(first), runtime.source_dir(second))
+
     def test_manifests_and_all_native_flags_match_configuration(self):
         toolchain.check_declarations()
         for k in ("swift", "ios"):
