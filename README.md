@@ -27,8 +27,9 @@ GodotApple license in `GodotApple.txt`.
 ## Build locally
 
 Use an Apple silicon Mac with Git and the full Xcode installation selected.
-[The Apple toolchain lock](config/apple.json) pins macOS 27.2.1, Xcode 27.2,
-macOS and iOS SDKs 27.2, Apple Swift 6.4.2, Python 3.15.3 and uv 0.13.15.
+The [Apple configuration](config/apple.json) requires macOS 27.2 or newer.
+The pinned tools are Xcode 27.2, macOS and iOS SDKs 27.2, Apple Swift 6.4.2,
+Python 3.15.3 and uv 0.13.15.
 Both the simulator and device builds target iOS 27.2. Run `make doctor` to
 check the selected tools and deployment declarations before downloading the
 locked source archive and SCons wheel. No app or signing identity is required.
@@ -56,7 +57,9 @@ interpreter changes and syncs the SCons wheel against the hash in
 `make verify` works offline against the local build directory. It extracts the
 pinned source again, applies both patches, compares the cached inputs and
 verifies the packaged libraries and headers against the compiler output.
-Run `make build` after an input change.
+The receipt records the actual macOS version and build separately from the
+minimum version. Run `make build` after changing macOS or any other build input
+to generate a matching local receipt.
 
 For a quick check of a staged copy on the same toolchain, keep `libgodot.json`
 beside the XCFramework and run the following command.

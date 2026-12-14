@@ -26,6 +26,21 @@ def require(tool, observed, expected):
         raise ValueError(f"{tool} {observed!r} must match {expected!r} in the supported toolchain")
 
 
+def macos_version(value):
+    if not re.fullmatch(r"[0-9]+\.[0-9]+(?:\.[0-9]+)?", value):
+        raise ValueError(f"Expected a stable macOS version, got {value!r}")
+    major, minor, patch = (value.split(".") + ["0"])[:3]
+    return int(major), int(minor), int(patch)
+
+
+def host_version():
+    observed = output("sw_vers", "-productVersion")
+    minimum = APPLE["macos"]
+    if macos_version(observed) < macos_version(minimum):
+        raise ValueError(f"macOS {observed} is below the minimum {minimum}")
+    return observed
+
+
 def check_declarations():
     manifest = (ROOT / "Package.swift").read_text()
     if (f'// swift-tools-version: {APPLE["swift"]}\n' not in manifest or
@@ -52,7 +67,7 @@ def scons_version():
 def identity():
     check_declarations()
     require("Python", platform.python_version(), APPLE["python"])
-    require("macOS", output("sw_vers", "-productVersion"), APPLE["macos"])
+    host = host_version()
     xcode = output("xcodebuild", "-version")
     require("Xcode", xcode.splitlines()[0], "Xcode " + APPLE["xcode"])
     swift = output("xcrun", "swiftc", "--version").splitlines()[0]
@@ -69,6 +84,7 @@ def identity():
         sdk[name] = output("xcrun", "--sdk", name, "--show-sdk-build-version")
     return {
         "apple": APPLE,
+        "os_version": host,
         "os_build": output("sw_vers", "-buildVersion"),
         "xcode": xcode,
         "sdk": sdk,
