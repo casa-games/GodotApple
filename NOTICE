@@ -1,0 +1,17 @@
+GodotApple builds a patched copy of the Godot Engine for embedding on iOS.
+The engine and derived source here remain under their upstream license.
+See notices/LICENSE.txt, notices/AUTHORS.md and notices/COPYRIGHT.txt,
+copied from the pinned Godot release. Some covered components are optional.
+
+Engine source
+https://github.com/godotengine/godot/tree/6b1d9928daae3867beddb1110a99468b4b09cf34
+
+The embedding patch and five native files adapt the work of Miguel de Icaza
+and contributors to SwiftGodotKit and its Godot fork to Godot 4.8 stable.
+https://github.com/migueldeicaza/godot/compare/83dec14d549108e1f314f57c1ce7e932c65370dd...4c95248ac7c34695af793e6b388c06ea77b502b2
+https://github.com/migueldeicaza/SwiftGodotKit/tree/b361ea0bc752dfe3dc596c8c6d906750631aba4f
+See notices/SwiftGodotKit.txt.
+
+Casa Games extracted the iOS integration and build tooling from its
+independent app build. Included notices cover their respective upstream
+components. Keep the corresponding notices with redistributed binaries.

@@ -1,0 +1,3 @@
+# Embedded diff context and upstream copyright text must stay byte-exact.
+*.patch -text -whitespace
+notices/* -text -whitespace
