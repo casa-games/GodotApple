@@ -27,10 +27,10 @@ GodotApple license in `GodotApple.txt`.
 ## Build locally
 
 Use an Apple silicon Mac with Git and the full Xcode installation selected.
-The [Apple configuration](config/apple.json) requires macOS 27.2 or newer.
-The pinned tools are Xcode 27.2, macOS and iOS SDKs 27.2, Apple Swift 6.4.2,
-Python 3.15.3 and uv 0.13.15.
-Both the simulator and device builds target iOS 27.2. Run `make doctor` to
+The [Apple configuration](config/apple.json) requires macOS 27.3 or newer.
+The pinned tools are Xcode 27.3, macOS and iOS SDKs 27.3, Apple Swift 6.4.4,
+Python 3.15.3 and uv 0.13.16.
+Both the simulator and device builds target iOS 27.3. Run `make doctor` to
 check the selected tools and deployment declarations before downloading the
 locked source archive and SCons wheel. No app or signing identity is required.
 

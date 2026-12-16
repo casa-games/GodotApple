@@ -181,17 +181,17 @@ class IntegrationContractTests(unittest.TestCase):
 
 class ToolchainTests(unittest.TestCase):
     def test_macos_floor_compares_release_components(self):
-        with patch.dict(toolchain.APPLE, {"macos": "27.2"}):
-            for value in ("27.2", "27.2.0", "27.2.1", "27.2.12", "27.3", "27.10", "28.0"):
+        with patch.dict(toolchain.APPLE, {"macos": "27.3"}):
+            for value in ("27.3", "27.3.0", "27.3.1", "27.3.12", "27.4", "27.10", "28.0"):
                 with self.subTest(value=value), patch.object(toolchain, "output", return_value=value):
                     self.assertEqual(toolchain.host_version(), value)
-            for value in ("26.12", "27.0.1", "27.1.99", "27", "27.2 beta", "27.2.1.2", "27.x", ""):
+            for value in ("26.12", "27.0.1", "27.2.99", "27", "27.3 beta", "27.3.1.2", "27.x", ""):
                 with self.subTest(value=value), patch.object(toolchain, "output", return_value=value), self.assertRaises(ValueError):
                     toolchain.host_version()
 
     def test_patch_upgrade_keeps_the_floor_but_changes_build_provenance(self):
         apple = toolchain.APPLE
-        observed = iter(["27.2", "27.2.1"])
+        observed = iter(["27.3", "27.3.1"])
 
         def output(*command):
             if command == ("sw_vers", "-productVersion"):
@@ -210,7 +210,7 @@ class ToolchainTests(unittest.TestCase):
                 patch.object(toolchain.platform, "python_version", return_value=apple["python"]):
             first, second = runtime.inputs(), runtime.inputs()
         self.assertEqual(first["apple"], second["apple"])
-        self.assertEqual((first["os_version"], second["os_version"]), ("27.2", "27.2.1"))
+        self.assertEqual((first["os_version"], second["os_version"]), ("27.3", "27.3.1"))
         self.assertNotEqual(runtime.source_dir(first), runtime.source_dir(second))
 
     def test_manifests_and_all_native_flags_match_configuration(self):

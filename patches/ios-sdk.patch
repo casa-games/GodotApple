@@ -7,16 +7,16 @@ diff --git a/platform/ios/detect.py b/platform/ios/detect.py
          env["APPLE_PLATFORM"] = "iossimulator"
 -        env.Append(ASFLAGS=["-mios-simulator-version-min=15.0"])
 -        env.Append(CCFLAGS=["-mios-simulator-version-min=15.0"])
-+        env.Append(ASFLAGS=["-mios-simulator-version-min=27.2"])
-+        env.Append(CCFLAGS=["-mios-simulator-version-min=27.2"])
++        env.Append(ASFLAGS=["-mios-simulator-version-min=27.3"])
++        env.Append(CCFLAGS=["-mios-simulator-version-min=27.3"])
          env.Append(CPPDEFINES=["IOS_SIMULATOR"])
          env.extra_suffix = ".simulator" + env.extra_suffix
      else:
          env["APPLE_PLATFORM"] = "ios"
 -        env.Append(ASFLAGS=["-miphoneos-version-min=15.0"])
 -        env.Append(CCFLAGS=["-miphoneos-version-min=15.0"])
-+        env.Append(ASFLAGS=["-miphoneos-version-min=27.2"])
-+        env.Append(CCFLAGS=["-miphoneos-version-min=27.2"])
++        env.Append(ASFLAGS=["-miphoneos-version-min=27.3"])
++        env.Append(CCFLAGS=["-miphoneos-version-min=27.3"])
      detect_darwin_sdk_path(env["APPLE_PLATFORM"], env)
  
      env.Append(CCFLAGS=["-ffp-contract=off"])
@@ -28,11 +28,11 @@ diff --git a/platform_methods.py b/platform_methods.py
  
      elif apple_platform == "ios":
 -        target_suffix = "ios15.0"  # iOS 15.0 needed for SwiftUI lifecycle
-+        target_suffix = "ios27.2"
++        target_suffix = "ios27.3"
  
      elif apple_platform == "iossimulator":
 -        target_suffix = "ios15.0-simulator"  # iOS 15.0 needed for SwiftUI lifecycle
-+        target_suffix = "ios27.2-simulator"
++        target_suffix = "ios27.3-simulator"
  
      elif apple_platform == "visionos":
          target_suffix = "xros26.0"
