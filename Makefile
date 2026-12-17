@@ -20,3 +20,7 @@ test-abi:
 
 strict-editor verify-strict strict-path:
 	$(PYTHON) -IB tests/strict_editor.py $@ -j $(JOBS)
+
+.PHONY: probe-simulator-metal
+probe-simulator-metal:
+	$(PYTHON) -IB tests/simulator_metal.py -j $(JOBS)

@@ -167,3 +167,18 @@ can select a driver before the simulator's OpenGL surface is ready. Launch
 the host and check the first rendered frame on both platforms. Read the
 [maintenance guide](docs/maintenance.md) before updating the engine or
 publishing an artifact.
+
+### Simulator Metal feasibility
+
+Run `make probe-simulator-metal` on Apple silicon to check whether the pinned
+SDK can compile the iOS layer, embedding adapter and Metal driver together.
+The probe applies the usual adapter patches to a temporary extraction, checks
+the exact upstream guard and removes that guard there only. It verifies the
+simulator platform and SDK on each object, a CAMetalLayer reference and the
+absence of OpenGL imports. The full compiler log stays in
+`build/simulator-metal.log`.
+
+A successful compile still leaves engine linking, actual shader and pipeline
+support, visible frames, interaction tests and hardware comparisons to prove.
+The shipping XCFramework, incremental sources and default simulator driver
+remain untouched.
