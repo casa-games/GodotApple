@@ -27,10 +27,10 @@ GodotApple license in `GodotApple.txt`.
 ## Build locally
 
 Use an Apple silicon Mac with Git and the full Xcode installation selected.
-The [Apple configuration](config/apple.json) requires macOS 27.2 or newer.
-The pinned tools are Xcode 27.2, macOS and iOS SDKs 27.2, Apple Swift 6.4.2,
-Python 3.15.3 and uv 0.13.15.
-Both the simulator and device builds target iOS 27.2. Run `make doctor` to
+The [Apple configuration](config/apple.json) requires macOS 27.3 or newer.
+The pinned tools are Xcode 27.3, macOS and iOS SDKs 27.3, Apple Swift 6.4.4,
+Python 3.15.3 and uv 0.13.16.
+Both the simulator and device builds target iOS 27.3. Run `make doctor` to
 check the selected tools and deployment declarations before downloading the
 locked source archive and SCons wheel. No app or signing identity is required.
 
@@ -81,8 +81,9 @@ matching [the engine lock](config/godot.json). It works before the iOS build.
 make test-abi GODOT_BIN=/Applications/Godot.app/Contents/MacOS/Godot
 ```
 
-The [probe](tests/abi) generates the editor's C header in a temporary directory
-and compiles a GDExtension at `-O0` and `-O2`. Across 36 fresh headless processes
+The [probe](tests/abi) exports the editor's C header and interface JSON in a
+temporary directory and compiles a GDExtension at `-O0` and `-O2`. One process
+looks up every function through the live resolver. Across 36 more headless processes
 it checks that `get_reference_count` writes eight bytes, Boolean results write
 one byte and adjacent memory stays intact. It also checks up to 100,000
 `object_get_class_name` calls per process. Releasing the original name exactly
@@ -91,6 +92,35 @@ releases only a copy and must report one outstanding reference per lookup.
 
 These are native macOS contract checks. Run separate Swift and embedded iOS
 tests to verify bindings, rendering and host lifecycle.
+
+## Test the bindings without legacy engine APIs
+
+To check the [SwiftGodot migration](https://github.com/migueldeicaza/SwiftGodot/issues/810),
+build a separate arm64 macOS editor from the same source lock. The first command
+builds with `deprecated=no` and runs the native probes. The second repeats the
+checks offline after comparing the sources, toolchain and binary digest.
+
+```sh
+make strict-editor
+make verify-strict
+make -s strict-path
+```
+
+Use the absolute path from the third command for the second pass of the
+Swift binding tests. Keep the official editor for the
+baseline. This test host uses the archive timestamp adjustment alone. It
+leaves the iOS XCFramework, receipt and renderer choices unchanged.
+
+Both 4.8 editors describe 179 functions. The official editor resolves all of
+them. The strict editor rejects 17 deprecated functions including the old
+construction and class registration calls. The probe checks each expected
+lookup diagnostic in a separate process. Even this build retains the deprecated
+UTF-8 and UTF-16 string constructors that take a length, so keep the static
+import check in SwiftGodot.
+
+See `build/strict/editor.log` for compiler output and `build/strict/editor.json`
+for the successful test host receipt. After changing the toolchain or flags,
+move `build/strict` aside for a clean rebuild.
 
 ## Use the artifact
 

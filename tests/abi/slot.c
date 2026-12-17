@@ -45,6 +45,20 @@ static void guarded_call(void *object, GDExtensionMethodBindPtr method, const ch
 static void test(void *data, GDExtensionInitializationLevel level) {
     (void)data;
     if (level != GDEXTENSION_INITIALIZATION_SCENE) return;
+    // In a separate process, check the running resolver rather than assuming
+    // every symbol in the editor's JSON description is actually registered.
+    const char *inventory = getenv("GODOTAPPLE_ABI_INVENTORY");
+    if (inventory) {
+        FILE *names = fopen(inventory, "r");
+        CHECK(names);
+        if (!names) return;
+        char name[256];
+        while (fscanf(names, "%255s", name) == 1) {
+            printf("INTERFACE %s %d\n", name, resolve(name) != NULL);
+        }
+        fclose(names);
+        return;
+    }
     make_name = GET(StringNameNewWithUtf8Chars, string_name_new_with_utf8_chars);
     GDExtensionInterfaceVariantGetPtrDestructor destructor = GET(VariantGetPtrDestructor, variant_get_ptr_destructor);
     GDExtensionInterfaceVariantGetPtrConstructor constructor = GET(VariantGetPtrConstructor, variant_get_ptr_constructor);
