@@ -182,3 +182,19 @@ A successful compile still leaves engine linking, actual shader and pipeline
 support, visible frames, interaction tests and hardware comparisons to prove.
 The shipping XCFramework, incremental sources and default simulator driver
 remain untouched.
+
+Run `make probe-simulator-gpu` for the second question. It asks the Metal
+device of a fresh simulated iPhone 15 Pro Max for the available Apple GPU
+families. It removes only that simulator on exit. A successful command
+reports what it found, including a blocked renderer.
+
+On SDK and runtime 27.3 all 15 objects compiled. An isolated full simulator
+link then exposed two unresolved metal-cpp constants, `MTLIOErrorDomain`
+and `MTLTensorDomain`. Resolving those with metal-cpp's weak constant
+macro allowed an experimental link. The simulator required private heaps.
+Godot's `GODOT_MTL_SYNC_MODE=none` selected native hazard tracking and
+got past that step. Display initialization still failed. The simulator
+reported Apple1 and Apple2 only. The pinned Metal driver requires Apple4
+and relies on cube arrays. Keep the simulator on OpenGL until these
+requirements are satisfied or an upstream fallback is independently tested.
+The experiment leaves those SDK and synchronization changes out of the package.
