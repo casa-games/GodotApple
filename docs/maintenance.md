@@ -37,7 +37,7 @@ A different host may need a different accessibility configuration.
 1. Confirm the upstream archive, independent SHA-256 and Git commit for the
    new stable release. Update [the lock](../config/godot.json) and refresh
    `LICENSE.txt`, `COPYRIGHT.txt` and `AUTHORS.md` from the verified archive.
-2. Review both patches and native files together against the corresponding
+2. Review all patches and native files together against the corresponding
    upstream changes. Drop patches once upstream support passes the same host
    checks. A conflicting native file intentionally stops extraction.
 3. Check [both renderer configurations](../scripts/framework.py). Verify the
@@ -51,6 +51,10 @@ A different host may need a different accessibility configuration.
    Also build the separate [strict editor](../README.md#test-the-bindings-without-legacy-engine-apis)
    and repeat the binding tests with both macOS hosts. Review the retained
    deprecated functions in `tests/abi/run.py` against the updated resolver.
+   Run [`make test-gles`](../README.md#check-native-gles-timestamps) against
+   the built simulator library. If the pristine engine also returns zero
+   across the control, review the upstream fix, retire the local patch
+   and keep checking the packaged result.
    Run `make probe-metal` independently when evaluating renderer changes.
 5. Export a new sample pack with the matching editor using clean imports.
    Exercise first frame, tap, cancellation, resizing, background/foreground

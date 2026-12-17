@@ -13,7 +13,11 @@ This repository starts from the [official Godot source archive](https://github.c
 The [version lock](config/godot.json) records the archive checksum and engine
 revision. The [embedding patch](patches/ios-embedding.patch) and [native
 files](native) connect the engine to the host. The [SDK patch](patches/ios-sdk.patch)
-sets deployment targets and updates Apple API calls. [NOTICE](NOTICE) credits
+sets deployment targets and updates Apple API calls. The [GLES timestamp
+patch](patches/gles-timestamps.patch) initializes the GPU query result buffer.
+Native GLES does not fill those slots with GL_TIMESTAMP queries and must return
+zero for unavailable samples. Desktop GL can still write real measurements.
+This small change to GLES storage is a candidate for Godot upstream. [NOTICE](NOTICE) credits
 the original authors.
 
 ## License
@@ -55,7 +59,7 @@ interpreter changes and syncs the SCons wheel against the hash in
 | `build/dist/` | Local ZIP, build receipt and SHA-256 checksums after packaging |
 
 `make verify` works offline against the local build directory. It extracts the
-pinned source again, applies both patches, compares the cached inputs and
+pinned source again, applies the checked patches, compares the cached inputs and
 verifies the packaged libraries and headers against the compiler output.
 The receipt records the actual macOS version and build separately from the
 minimum version. Run `make build` after changing macOS or any other build input
@@ -71,6 +75,24 @@ make verify-artifact FRAMEWORK=/path/to/libgodot.xcframework
 Both checks validate the receipt, file hashes, entry points and deployment
 metadata of every archive member. The quick check skips source extraction
 and comparison with the build tree. Use the full check before packaging.
+
+## Check native GLES timestamps
+
+Run `make test-gles` after `make build` with the iOS 27.3 Simulator runtime
+installed. The [test](tests/gles_timestamps.py) verifies the local receipt
+and sources. It links two small programs against the simulator archive and
+runs both in one disposable simulator. The control uses the original Godot
+GLES utilities translation unit from the pinned source archive. The other
+program exercises the packaged implementation.
+
+Both programs give new query-sized allocations a known nonzero pattern.
+The [harness](tests/gles_timestamps.mm) creates a GLES 3 context, constructs
+Godot's utilities and exposes each of the three frames' 256 slots to the GPU
+timestamp getter. All 768 control slots must show the allocator pattern.
+The packaged getter must return zero for each unavailable measurement.
+This checks storage initialization independently of scene rendering or
+a host's reporting filters. Only the test programs override allocation.
+A future upstream fix should make the control fail and trigger patch review.
 
 ## Check the native API
 
@@ -167,3 +189,34 @@ can select a driver before the simulator's OpenGL surface is ready. Launch
 the host and check the first rendered frame on both platforms. Read the
 [maintenance guide](docs/maintenance.md) before updating the engine or
 publishing an artifact.
+
+### Simulator Metal feasibility
+
+Run `make probe-simulator-metal` on Apple silicon to check whether the pinned
+SDK can compile the iOS layer, embedding adapter and Metal driver together.
+The probe applies the usual adapter patches to a temporary extraction, checks
+the exact upstream guard and removes that guard there only. It verifies the
+simulator platform and SDK on each object, a CAMetalLayer reference and the
+absence of OpenGL imports. The full compiler log stays in
+`build/simulator-metal.log`.
+
+A successful compile still leaves engine linking, actual shader and pipeline
+support, visible frames, interaction tests and hardware comparisons to prove.
+The shipping XCFramework, incremental sources and default simulator driver
+remain untouched.
+
+Run `make probe-simulator-gpu` for the second question. It asks the Metal
+device of a fresh simulated iPhone 15 Pro Max for the available Apple GPU
+families. It removes only that simulator on exit. A successful command
+reports what it found, including a blocked renderer.
+
+On SDK and runtime 27.3 all 15 objects compiled. An isolated full simulator
+link then exposed two unresolved metal-cpp constants, `MTLIOErrorDomain`
+and `MTLTensorDomain`. Resolving those with metal-cpp's weak constant
+macro allowed an experimental link. The simulator required private heaps.
+Godot's `GODOT_MTL_SYNC_MODE=none` selected native hazard tracking and
+got past that step. Display initialization still failed. The simulator
+reported Apple1 and Apple2 only. The pinned Metal driver requires Apple4
+and relies on cube arrays. Keep the simulator on OpenGL until these
+requirements are satisfied or an upstream fallback is independently tested.
+The experiment leaves those SDK and synchronization changes out of the package.
