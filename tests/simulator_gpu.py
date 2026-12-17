@@ -3,15 +3,11 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
-import uuid
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent / "scripts"))
+sys.path[:0] = [str(HERE), str(HERE.parent / "scripts")]
 import toolchain
-
-
-def run(*args):
-    return subprocess.check_output(["xcrun", *args], text=True, timeout=120).strip()
+from simulator import run, simulator
 
 
 def probe():
@@ -22,17 +18,8 @@ def probe():
         binary = Path(folder) / "capabilities"
         run("--sdk", "iphonesimulator", "swiftc", "-warnings-as-errors", "-sdk", sdk,
             "-target", f"arm64-apple-ios{ios}-simulator", HERE / "simulator_gpu.swift", "-o", binary)
-        device = str(uuid.UUID(run("simctl", "create", "GodotApple Metal capabilities",
-                                   "com.apple.CoreSimulator.SimDeviceType.iPhone-15-Pro-Max",
-                                   "com.apple.CoreSimulator.SimRuntime.iOS-" + ios.replace(".", "-"))))
-        try:
-            run("simctl", "boot", device)
+        with simulator("Metal capabilities", ios) as device:
             print(run("simctl", "spawn", device, binary))
-        finally:
-            try:
-                run("simctl", "shutdown", device)
-            finally:
-                run("simctl", "delete", device)
 
 
 if __name__ == "__main__":

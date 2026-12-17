@@ -51,6 +51,10 @@ A different host may need a different accessibility configuration.
    Also build the separate [strict editor](../README.md#test-the-bindings-without-legacy-engine-apis)
    and repeat the binding tests with both macOS hosts. Review the retained
    deprecated functions in `tests/abi/run.py` against the updated resolver.
+   Run [`make test-gles`](../README.md#check-native-gles-timestamps) against
+   the built simulator library. If the pristine engine also returns zero
+   across the control, review the upstream fix, retire the local patch
+   and keep checking the packaged result.
    Run `make probe-metal` independently when evaluating renderer changes.
 5. Export a new sample pack with the matching editor using clean imports.
    Exercise first frame, tap, cancellation, resizing, background/foreground

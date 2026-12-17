@@ -25,6 +25,10 @@ strict-editor verify-strict strict-path:
 probe-simulator-metal:
 	$(PYTHON) -IB tests/simulator_metal.py -j $(JOBS)
 
+.PHONY: test-gles
+test-gles:
+	$(PYTHON) -IB tests/gles_timestamps.py
+
 .PHONY: probe-simulator-gpu
 probe-simulator-gpu:
 	$(PYTHON) -IB tests/simulator_gpu.py

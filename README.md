@@ -76,6 +76,24 @@ Both checks validate the receipt, file hashes, entry points and deployment
 metadata of every archive member. The quick check skips source extraction
 and comparison with the build tree. Use the full check before packaging.
 
+## Check native GLES timestamps
+
+Run `make test-gles` after `make build` with the iOS 27.3 Simulator runtime
+installed. The [test](tests/gles_timestamps.py) verifies the local receipt
+and sources. It links two small programs against the simulator archive and
+runs both in one disposable simulator. The control uses the original Godot
+GLES utilities translation unit from the pinned source archive. The other
+program exercises the packaged implementation.
+
+Both programs give new query-sized allocations a known nonzero pattern.
+The [harness](tests/gles_timestamps.mm) creates a GLES 3 context, constructs
+Godot's utilities and exposes each of the three frames' 256 slots to the GPU
+timestamp getter. All 768 control slots must show the allocator pattern.
+The packaged getter must return zero for each unavailable measurement.
+This checks storage initialization independently of scene rendering or
+a host's reporting filters. Only the test programs override allocation.
+A future upstream fix should make the control fail and trigger patch review.
+
 ## Check the native API
 
 Run this optional test on Apple silicon with the [official macOS editor](https://github.com/godotengine/godot-builds/releases/tag/4.8-stable)
