@@ -12,7 +12,7 @@ LOCK = json.loads((ROOT / "config/godot.json").read_text())
 VERSION = LOCK["version"]
 ARCHIVE = BUILD / f"godot-{VERSION}.tar.xz"
 URL = f"https://github.com/godotengine/godot-builds/releases/download/{VERSION}/{ARCHIVE.name}"
-PATCHES = [ROOT / "patches" / name for name in ("ios-embedding.patch", "ios-sdk.patch")]
+PATCHES = [ROOT / "patches" / name for name in ("ios-embedding.patch", "ios-sdk.patch", "gles-timestamps.patch")]
 NATIVE = ROOT / "native"
 
 

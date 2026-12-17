@@ -37,7 +37,7 @@ A different host may need a different accessibility configuration.
 1. Confirm the upstream archive, independent SHA-256 and Git commit for the
    new stable release. Update [the lock](../config/godot.json) and refresh
    `LICENSE.txt`, `COPYRIGHT.txt` and `AUTHORS.md` from the verified archive.
-2. Review both patches and native files together against the corresponding
+2. Review all patches and native files together against the corresponding
    upstream changes. Drop patches once upstream support passes the same host
    checks. A conflicting native file intentionally stops extraction.
 3. Check [both renderer configurations](../scripts/framework.py). Verify the

@@ -13,7 +13,11 @@ This repository starts from the [official Godot source archive](https://github.c
 The [version lock](config/godot.json) records the archive checksum and engine
 revision. The [embedding patch](patches/ios-embedding.patch) and [native
 files](native) connect the engine to the host. The [SDK patch](patches/ios-sdk.patch)
-sets deployment targets and updates Apple API calls. [NOTICE](NOTICE) credits
+sets deployment targets and updates Apple API calls. The [GLES timestamp
+patch](patches/gles-timestamps.patch) initializes the GPU query result buffer.
+Native GLES does not fill those slots with GL_TIMESTAMP queries and must return
+zero for unavailable samples. Desktop GL can still write real measurements.
+This small change to GLES storage is a candidate for Godot upstream. [NOTICE](NOTICE) credits
 the original authors.
 
 ## License
@@ -55,7 +59,7 @@ interpreter changes and syncs the SCons wheel against the hash in
 | `build/dist/` | Local ZIP, build receipt and SHA-256 checksums after packaging |
 
 `make verify` works offline against the local build directory. It extracts the
-pinned source again, applies both patches, compares the cached inputs and
+pinned source again, applies the checked patches, compares the cached inputs and
 verifies the packaged libraries and headers against the compiler output.
 The receipt records the actual macOS version and build separately from the
 minimum version. Run `make build` after changing macOS or any other build input
