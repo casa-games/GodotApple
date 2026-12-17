@@ -3,7 +3,7 @@ PYTHON ?= python3.15
 JOBS ?= 6
 GODOT_BIN ?= /Applications/Godot.app/Contents/MacOS/Godot
 
-.PHONY: doctor build verify verify-artifact package test test-abi probe-metal
+.PHONY: doctor build verify verify-artifact package test test-abi probe-metal strict-editor verify-strict strict-path
 
 build verify package doctor probe-metal:
 	$(PYTHON) -EBs scripts/runtime.py $@ -j $(JOBS)
@@ -17,3 +17,6 @@ test:
 
 test-abi:
 	$(PYTHON) -IB tests/abi/run.py "$(GODOT_BIN)"
+
+strict-editor verify-strict strict-path:
+	$(PYTHON) -IB tests/strict_editor.py $@ -j $(JOBS)

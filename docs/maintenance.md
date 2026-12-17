@@ -48,6 +48,9 @@ A different host may need a different accessibility configuration.
    fresh build as well as an incremental one using `make build`,
    `make verify-artifact`, `make verify` and `make package`. Repeat the
    package checksum verification from the [README](../README.md).
+   Also build the separate [strict editor](../README.md#test-the-bindings-without-legacy-engine-apis)
+   and repeat the binding tests with both macOS hosts. Review the retained
+   deprecated functions in `tests/abi/run.py` against the updated resolver.
    Run `make probe-metal` independently when evaluating renderer changes.
 5. Export a new sample pack with the matching editor using clean imports.
    Exercise first frame, tap, cancellation, resizing, background/foreground
