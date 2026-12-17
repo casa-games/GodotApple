@@ -1,4 +1,4 @@
-"""Check native ptrcall results and StringName ownership on a locked arm64 Mac host."""
+"""Check interface availability, ptrcall results and StringName ownership on a locked arm64 Mac host."""
 import argparse
 import itertools
 import json
@@ -43,34 +43,72 @@ def validate(log, mode, calls):
         raise ValueError(f"expected {expected}, saw {observed}")
 
 
-def run(executable, work):
+def validate_interface(log, entries, strict):
+    # Godot 4.8 registers these two even with DISABLE_DEPRECATED defined.
+    retained = {"string_new_with_utf8_chars_and_len", "string_new_with_utf16_chars_and_len"}
+    names = [item["name"] for item in entries]
+    if not names or len(set(names)) != len(names):
+        raise ValueError("empty or duplicated interface inventory")
+    deprecated = {item["name"] for item in entries if "deprecated" in item}
+    missing = deprecated - retained if strict else set()
+    if strict and not {"classdb_construct_object", "classdb_register_extension_class2"} <= missing:
+        raise ValueError("missing deprecated construction or registration control")
+    expected = [f"INTERFACE {name} {int(name not in missing)}" for name in names]
+    observed = [line for line in log.splitlines() if line.startswith("INTERFACE ")]
+    if observed != expected:
+        raise ValueError(f"resolver mismatch ({len(observed)}/{len(expected)} lookups): {sorted(set(expected) ^ set(observed))}")
+    # Each deliberate lookup of an absent symbol emits exactly one diagnostic.
+    errors = [line for line in log.splitlines() if re.search(r"ERROR:|WARNING:|CHECK FAILED|ObjectDB instances leaked", line)]
+    if sorted(errors) != sorted(f"ERROR: Attempt to get non-existent interface function: '{name}'." for name in missing):
+        raise ValueError(f"unexpected resolver diagnostics: {errors}")
+    return len(missing)
+
+
+def run(executable, work, strict=False):
     home = work / "home"
     home.mkdir()
     env = dict(os.environ, HOME=str(home), CFFIXED_USER_HOME=str(home), TMPDIR=str(work))
+    env.pop("GODOTAPPLE_ABI_INVENTORY", None)
     lock = json.loads((HERE.parents[1] / "config/godot.json").read_text())
     apple = json.loads((HERE.parents[1] / "config/apple.json").read_text())
-    expected = lock["version"].replace("-", ".") + ".official." + lock["revision"][:9]
+    kind = "custom_build" if strict else "official"
+    expected = lock["version"].replace("-", ".") + f".{kind}." + lock["revision"][:9]
     host = subprocess.check_output([executable, "--version"], cwd=work, env=env, text=True, timeout=30).strip()
     if host != expected:
-        raise SystemExit(f"Expected the official Godot editor {expected}, found {host}")
-    subprocess.run([executable, "--headless", "--dump-gdextension-interface"], cwd=work, env=env,
-                   timeout=30, check=True)
+        raise SystemExit(f"Expected Godot editor {expected}, found {host}")
+    for option in ("--dump-gdextension-interface", "--dump-gdextension-interface-json"):
+        subprocess.run([executable, "--headless", option], cwd=work, env=env, timeout=30, check=True)
+    entries = json.loads((work / "gdextension_interface.json").read_text())["interface"]
 
     project = work / "project"
     shutil.copytree(HERE / "project", project, ignore=shutil.ignore_patterns(".godot", "*.uid"))
     (project / ".godot").mkdir()
     (project / ".godot/extension_list.cfg").write_text("res://slot.gdextension\n")
+
+    def launch(**settings):
+        return subprocess.run([executable, "--headless", "--verbose", "--path", project,
+                               "--log-file", work / "godot.log", "--quit-after", "2"],
+                              cwd=work, env=dict(env, **settings), stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, text=True, timeout=30)
+
     launches = 0
     for opt in ("-O0", "-O2"):
         subprocess.run(["xcrun", "clang", "-target", f"arm64-apple-macosx{apple['macos']}",
                         "-std=c17", opt, "-Wall", "-Wextra", "-Werror", "-dynamiclib",
                         "-I.", HERE / "slot.c", "-o", project / "slot.dylib"],
                        cwd=work, env=env, check=True)
+        if opt == "-O0":
+            names = work / "symbols.txt"
+            names.write_text("".join(entry["name"] + "\n" for entry in entries))
+            proc = launch(GODOTAPPLE_ABI_INVENTORY=str(names))
+            try:
+                proc.check_returncode()
+                removed = validate_interface(proc.stdout, entries, strict)
+            except (ValueError, subprocess.CalledProcessError) as error:
+                raise SystemExit(f"Interface probe failed ({error})\n{proc.stdout}") from error
+            print(f"PASS. {len(entries)} interface lookups on {host}, {removed} expected absences.")
         for mode, calls in itertools.product(MATRIX, LOOKUPS):
-            proc = subprocess.run([executable, "--headless", "--verbose", "--path", project,
-                                   "--log-file", work / "godot.log", "--quit-after", "2"],
-                                  cwd=work, env=dict(env, NAME_BEHAVIOR=mode, NAME_CALLS=str(calls)),
-                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=30)
+            proc = launch(NAME_BEHAVIOR=mode, NAME_CALLS=str(calls))
             try:
                 proc.check_returncode()
                 validate(proc.stdout, mode, calls)
@@ -82,11 +120,12 @@ def run(executable, work):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("godot", type=Path, help="Path to the official macOS Godot editor executable")
+    parser.add_argument("godot", type=Path, help="Path to the macOS Godot editor executable")
+    parser.add_argument("--strict", action="store_true", help="Expect a custom editor with deprecated=no")
     args = parser.parse_args()
     if platform.system() != "Darwin" or platform.machine() != "arm64":
         parser.error("Expected Apple silicon macOS")
     if not args.godot.is_file():
-        parser.error("Set GODOT_BIN to the path of the official Godot editor executable")
+        parser.error("Set GODOT_BIN to the path of the Godot editor executable")
     with tempfile.TemporaryDirectory(prefix="godotapple-abi-") as directory:
-        run(args.godot.resolve(), Path(directory))
+        run(args.godot.resolve(), Path(directory), args.strict)
