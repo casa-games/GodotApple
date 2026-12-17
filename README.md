@@ -9,7 +9,7 @@ For the SwiftUI sample, follow the [SwiftGodotKit setup guide](https://github.co
 It pins all three source revisions and stages the library before Xcode opens
 the package. The instructions below build the native engine on its own.
 
-The native library builds from [Casa Games’ Godot 4.8 source](https://github.com/casa-games/godot/commit/7a6dd8a098ead38e81d0b8d6a064b737fa444d35).
+The native library builds from [Casa Games’ Godot 4.8 source](https://github.com/casa-games/godot/commit/beba57516cbe014677904d49ec1de45a4eb38ab5).
 The fork initializes unavailable GLES timestamps once per renderer. Desktop
 GL can overwrite them with valid measurements. GodotApple adds the
 [embedding adapter](patches/ios-embedding.patch), [native files](native) and

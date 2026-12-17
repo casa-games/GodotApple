@@ -4,7 +4,7 @@ See notices/LICENSE.txt, notices/AUTHORS.md and notices/COPYRIGHT.txt,
 copied from the pinned Godot release. Some covered components are optional.
 
 Native runtime source with the Casa Games GLES timing correction
-https://github.com/casa-games/godot/commit/7a6dd8a098ead38e81d0b8d6a064b737fa444d35
+https://github.com/casa-games/godot/commit/beba57516cbe014677904d49ec1de45a4eb38ab5
 
 Official engine base, editor and test control
 https://github.com/godotengine/godot/tree/6b1d9928daae3867beddb1110a99468b4b09cf34
