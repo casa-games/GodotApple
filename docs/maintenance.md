@@ -35,7 +35,13 @@ A different host may need a different accessibility configuration.
 ## Engine upgrades
 
 1. Confirm the upstream archive, independent SHA-256 and Git commit for the
-   new stable release. Update [the lock](../config/godot.json) and refresh
+   new stable release. Record them under `upstream_sha256` and
+   `upstream_revision` in [the lock](../config/godot.json). Review the
+   exact delta from that commit to the Casa native branch using
+   `git diff <upstream> <native>`. Download the fork tarball by commit,
+   verify its contents against Git and record its SHA-256 and commit in
+   `sha256` and `revision`. Keep experimental branches out of the lock.
+   Update both references in [NOTICE](../NOTICE) and refresh
    `LICENSE.txt`, `COPYRIGHT.txt` and `AUTHORS.md` from the verified archive.
 2. Review all patches and native files together against the corresponding
    upstream changes. Drop patches once upstream support passes the same host
@@ -53,7 +59,7 @@ A different host may need a different accessibility configuration.
    deprecated functions in `tests/abi/run.py` against the updated resolver.
    Run [`make test-gles`](../README.md#check-native-gles-timestamps) against
    the built simulator library. If the pristine engine also returns zero
-   across the control, review the upstream fix, retire the local patch
+   across the control, review the upstream fix, retire the fork change
    and keep checking the packaged result.
    Run `make probe-metal` independently when evaluating renderer changes.
 5. Export a new sample pack with the matching editor using clean imports.

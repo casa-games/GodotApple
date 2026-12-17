@@ -6,10 +6,18 @@
 
 // Give fresh query-sized allocations a known nonzero pattern. A clean heap
 // can hide the bug. This override is linked only into the test executable.
+// Equal start and end values cancel. Space adjacent samples one ms apart
+// so a missed initialization also creates a believable false interval.
+static uint64_t sample(uint32_t i) {
+    return (i + 1) * 1000000ULL;
+}
+
 extern "C" void *malloc(size_t size) {
     void *memory = malloc_zone_malloc(malloc_default_zone(), size);
     if (memory && size == MAX_QUERIES * sizeof(uint64_t)) {
-        memset(memory, 0xaa, size);
+        for (uint32_t i = 0; i < MAX_QUERIES; ++i) {
+            static_cast<uint64_t *>(memory)[i] = sample(i);
+        }
     }
     return memory;
 }
@@ -35,7 +43,7 @@ int main() {
             for (uint32_t j = 0; j < timing.max_timestamp_query_elements; ++j) {
                 const uint64_t value = timing.get_captured_timestamp_gpu_time(j);
                 zero += value == 0;
-                dirty += value == 0xaaaaaaaaaaaaaaaaULL;
+                dirty += value == sample(j);
             }
         }
         printf("%u %u %u\n", FRAME_COUNT * timing.max_timestamp_query_elements, zero, dirty);

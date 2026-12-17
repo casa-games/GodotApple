@@ -35,7 +35,7 @@ def build_probes(folder):
     # only the packaged implementation. Keep both builds out of the source cache.
     original = folder / "utilities.cpp"
     name = f"godot-{source.VERSION}/drivers/gles3/storage/utilities.cpp"
-    original.write_bytes(subprocess.check_output(["tar", "-xOf", source.ARCHIVE, name]))
+    original.write_bytes(subprocess.check_output(["tar", "-xOf", source.UPSTREAM, name]))
     run(*compiler, "-I", tree / "drivers/gles3/storage", original, library, "-o", folder / "control")
     run(*compiler, library, "-o", folder / "packaged")
     return ios

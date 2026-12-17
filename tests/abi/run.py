@@ -72,7 +72,7 @@ def run(executable, work, strict=False):
     lock = json.loads((HERE.parents[1] / "config/godot.json").read_text())
     apple = json.loads((HERE.parents[1] / "config/apple.json").read_text())
     kind = "custom_build" if strict else "official"
-    expected = lock["version"].replace("-", ".") + f".{kind}." + lock["revision"][:9]
+    expected = lock["version"].replace("-", ".") + f".{kind}." + lock["upstream_revision"][:9]
     host = subprocess.check_output([executable, "--version"], cwd=work, env=env, text=True, timeout=30).strip()
     if host != expected:
         raise SystemExit(f"Expected Godot editor {expected}, found {host}")

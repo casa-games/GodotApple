@@ -4,15 +4,18 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import tarfile
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build"
 LOCK = json.loads((ROOT / "config/godot.json").read_text())
 VERSION = LOCK["version"]
-ARCHIVE = BUILD / f"godot-{VERSION}.tar.xz"
-URL = f"https://github.com/godotengine/godot-builds/releases/download/{VERSION}/{ARCHIVE.name}"
-PATCHES = [ROOT / "patches" / name for name in ("ios-embedding.patch", "ios-sdk.patch", "gles-timestamps.patch")]
+ARCHIVE = BUILD / f"godot-{LOCK['revision']}.tar.gz"
+URL = f"https://codeload.github.com/{LOCK['repository']}/tar.gz/{LOCK['revision']}"
+UPSTREAM = BUILD / f"godot-{VERSION}.tar.xz"
+UPSTREAM_URL = f"https://github.com/godotengine/godot-builds/releases/download/{VERSION}/{UPSTREAM.name}"
+PATCHES = [ROOT / "patches" / name for name in ("ios-embedding.patch", "ios-sdk.patch")]
 NATIVE = ROOT / "native"
 
 
@@ -32,28 +35,49 @@ def files(root):
     return result
 
 
-def fetch(offline):
-    if ARCHIVE.is_file() and sha(ARCHIVE) == LOCK["sha256"]:
+def fetch_archive(archive, url, checksum, offline):
+    if archive.is_file() and sha(archive) == checksum:
         return
     if offline:
-        raise ValueError(f"Missing or invalid source archive: {ARCHIVE}")
+        raise ValueError(f"Missing or invalid source archive: {archive}")
     with tempfile.TemporaryDirectory(dir=BUILD) as scratch:
-        part = Path(scratch) / ARCHIVE.name
-        subprocess.run(["curl", "-fsSL", "--retry", "2", "-o", part, URL], check=True)
-        if sha(part) != LOCK["sha256"]:
-            raise ValueError(f"Checksum mismatch for {URL}")
-        part.replace(ARCHIVE)
+        part = Path(scratch) / archive.name
+        subprocess.run(["curl", "-fsSL", "--retry", "2", "-o", part, url], check=True)
+        if sha(part) != checksum:
+            raise ValueError(f"Checksum mismatch for {url}")
+        part.replace(archive)
+
+
+def fetch_upstream(offline):
+    """The official editor, strict ABI build and failing control use upstream."""
+    fetch_archive(UPSTREAM, UPSTREAM_URL, LOCK["upstream_sha256"], offline)
+
+
+def fetch(offline):
+    fetch_archive(ARCHIVE, URL, LOCK["sha256"], offline)
+    # Cache the independent control during setup so test-gles works offline.
+    fetch_upstream(offline)
+
+
+def unpack_fork(archive, revision, stage):
+    # GitHub tarballs carry the commit in a global PAX header. Godot reads
+    # .git/HEAD in source distributions to embed that hash in the library.
+    with tarfile.open(archive, "r:gz") as bundle:
+        if bundle.pax_headers.get("comment") != revision:
+            raise ValueError("Unexpected Godot fork revision")
+    subprocess.run(["tar", "-xf", archive, "-C", stage], check=True)
+    tree = stage / f"godot-{revision}"
+    (tree / ".git").mkdir()
+    (tree / ".git/HEAD").write_text(revision + "\n")
+    return tree
 
 
 def extract(stage):
-    subprocess.run(["tar", "-xf", ARCHIVE, "-C", stage], check=True)
-    tree = stage / f"godot-{VERSION}"
-    if (tree / ".git/HEAD").read_text().strip() != LOCK["revision"]:
-        raise ValueError("Unexpected Godot source revision")
+    tree = unpack_fork(ARCHIVE, LOCK["revision"], stage)
     for file in ("LICENSE.txt", "AUTHORS.md", "COPYRIGHT.txt"):
         if sha(tree / file) != sha(ROOT / "notices" / file):
             raise ValueError(f"Update the bundled upstream notice {file}")
-    # The release archive contains only a HEAD file. Never apply patches to
+    # The staged source has only a HEAD file. Never apply patches to
     # the outer Git repository, even if invoked from a Git hook.
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     subprocess.run(["git", "apply", "--whitespace=error", *PATCHES], cwd=tree,

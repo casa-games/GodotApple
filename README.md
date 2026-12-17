@@ -9,16 +9,19 @@ For the SwiftUI sample, follow the [SwiftGodotKit setup guide](https://github.co
 It pins all three source revisions and stages the library before Xcode opens
 the package. The instructions below build the native engine on its own.
 
-This repository starts from the [official Godot source archive](https://github.com/godotengine/godot-builds/releases/tag/4.8-stable).
-The [version lock](config/godot.json) records the archive checksum and engine
-revision. The [embedding patch](patches/ios-embedding.patch) and [native
-files](native) connect the engine to the host. The [SDK patch](patches/ios-sdk.patch)
-sets deployment targets and updates Apple API calls. The [GLES timestamp
-patch](patches/gles-timestamps.patch) initializes the GPU query result buffer.
-Native GLES does not fill those slots with GL_TIMESTAMP queries and must return
-zero for unavailable samples. Desktop GL can still write real measurements.
-This small change to GLES storage is a candidate for Godot upstream. [NOTICE](NOTICE) credits
-the original authors.
+The native library builds from [Casa Games’ Godot 4.8 source](https://github.com/casa-games/godot/commit/7a6dd8a098ead38e81d0b8d6a064b737fa444d35).
+The fork initializes unavailable GLES timestamps once per renderer. Desktop
+GL can overwrite them with valid measurements. GodotApple adds the
+[embedding adapter](patches/ios-embedding.patch), [native files](native) and
+[SDK changes](patches/ios-sdk.patch). [NOTICE](NOTICE) credits the authors.
+
+The [lock](config/godot.json) pins two archives. The native revision and
+SHA-256 identify the fork. The upstream revision and SHA-256 identify
+[official 4.8 stable](https://github.com/godotengine/godot-builds/releases/tag/4.8-stable)
+for editor compatibility, strict ABI checks and the independent GLES control.
+Setup downloads both and checks each digest. It verifies the native Git
+archive's commit header before embedding that revision in the binary.
+Neither build follows a branch or requires a sibling Godot checkout.
 
 ## License
 
@@ -36,7 +39,7 @@ The pinned tools are Xcode 27.3, macOS and iOS SDKs 27.3, Apple Swift 6.4.4,
 Python 3.15.3 and uv 0.13.16.
 Both the simulator and device builds target iOS 27.3. Run `make doctor` to
 check the selected tools and deployment declarations before downloading the
-locked source archive and SCons wheel. No app or signing identity is required.
+locked source archives and SCons wheel. No app or signing identity is required.
 
 ```sh
 make doctor
@@ -79,20 +82,23 @@ and comparison with the build tree. Use the full check before packaging.
 ## Check native GLES timestamps
 
 Run `make test-gles` after `make build` with the iOS 27.3 Simulator runtime
-installed. The [test](tests/gles_timestamps.py) verifies the local receipt
+installed. First, `make test-fork` compares file contents and executable bits
+in the two source archives, excluding the official release’s Git HEAD metadata.
+The only expected difference is `drivers/gles3/storage/utilities.cpp`.
+The [test](tests/gles_timestamps.py) verifies the local receipt
 and sources. It links two small programs against the simulator archive and
 runs both in one disposable simulator. The control uses the original Godot
-GLES utilities translation unit from the pinned source archive. The other
+GLES utilities translation unit from the official archive. The other
 program exercises the packaged implementation.
 
-Both programs give new query-sized allocations a known nonzero pattern.
+Both programs give new query-sized allocations a sequence spaced one millisecond apart.
 The [harness](tests/gles_timestamps.mm) creates a GLES 3 context, constructs
 Godot's utilities and exposes each of the three frames' 256 slots to the GPU
 timestamp getter. All 768 control slots must show the allocator pattern.
 The packaged getter must return zero for each unavailable measurement.
 This checks storage initialization independently of scene rendering or
 a host's reporting filters. Only the test programs override allocation.
-A future upstream fix should make the control fail and trigger patch review.
+A future upstream fix should make the control fail and trigger a review of the fork delta.
 
 ## Check the native API
 
@@ -118,7 +124,7 @@ tests to verify bindings, rendering and host lifecycle.
 ## Test the bindings without legacy engine APIs
 
 To check the [SwiftGodot migration](https://github.com/migueldeicaza/SwiftGodot/issues/810),
-build a separate arm64 macOS editor from the same source lock. The first command
+build a separate arm64 macOS editor from the official source in the lock. The first command
 builds with `deprecated=no` and runs the native probes. The second repeats the
 checks offline after comparing the sources, toolchain and binary digest.
 
@@ -154,7 +160,8 @@ Apple framework dependencies and native startup code.
 
 For a host with a staging script, pass `build/libgodot.xcframework` and keep
 `build/libgodot.json` alongside it. Compare the receipt's
-`inputs.godot.revision` to the editor revision and verify every relative path
+`inputs.godot.revision` to the pinned native revision. Compare the official editor
+against `inputs.godot.upstream_revision`. Verify every relative path
 and SHA-256 in `files` before replacing a working runtime. The receipt detects
 drift. A release consumer also needs a trusted checksum for the download.
 

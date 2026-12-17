@@ -23,11 +23,11 @@ FLAGS = ["platform=macos", "arch=arm64", "target=editor", "deprecated=no", "opti
 
 
 def prepare(offline):
-    source.fetch(offline)
+    source.fetch_upstream(offline)
     with tempfile.TemporaryDirectory(dir=WORK) as scratch:
-        subprocess.run(["tar", "-xf", source.ARCHIVE, "-C", scratch], check=True)
+        subprocess.run(["tar", "-xf", source.UPSTREAM, "-C", scratch], check=True)
         clean = Path(scratch) / TREE.name
-        if (clean / ".git/HEAD").read_text().strip() != source.LOCK["revision"]:
+        if (clean / ".git/HEAD").read_text().strip() != source.LOCK["upstream_revision"]:
             raise ValueError("Unexpected Godot source revision")
         # The archive has HEAD but no commit history. Reuse the timestamp fix
         # alone so that this host does not contain the iOS embedding changes.
@@ -62,7 +62,10 @@ def compile_editor(jobs, inputs):
 
 
 def run(offline, jobs):
-    key = {"godot": source.LOCK, "options": FLAGS, "tools": toolchain.identity(),
+    # The strict editor never builds the fork or any iOS-specific files.
+    editor = dict(version=source.VERSION, revision=source.LOCK["upstream_revision"],
+                  sha256=source.LOCK["upstream_sha256"])
+    key = {"godot": editor, "options": FLAGS, "tools": toolchain.identity(),
            "requirements": source.sha(toolchain.REQUIREMENTS)}
     WORK.mkdir(exist_ok=True)
     if (TREE / ".scons-rejected").exists():
