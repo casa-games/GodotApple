@@ -22,6 +22,8 @@ The parent supplies the independent GLES control and the deprecated-API test
 host. Each source archive is keyed by the full Git revision. Setup verifies
 the SHA-256 and embedded Git commit before using it. A build of these
 published commits needs neither a moving branch nor a sibling checkout.
+For unpublished candidates, a [local Godot checkout](docs/maintenance.md#unpublished-candidates)
+can restore missing commit archives offline when the exact bytes match the lock.
 
 ## License
 

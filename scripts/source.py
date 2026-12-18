@@ -10,6 +10,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build"
+GIT_SOURCE = Path(os.environ.get("GODOT_SOURCE") or ROOT.parent / "godot")
 LOCK = json.loads((ROOT / "config/godot.json").read_text())
 VERSION = LOCK["version"]
 ARCHIVE = BUILD / f"godot-{LOCK['revision']}.tar.gz"
@@ -37,15 +38,39 @@ def files(root):
     return result
 
 
+def local_archive(output, checksum):
+    """Recreate unpublished commit archives without fetching or modifying Git refs."""
+    match = re.fullmatch(r"godot-([0-9a-f]{40})\.tar\.gz", output.name)
+    if not match or not (GIT_SOURCE / ".git").exists():
+        return False
+    revision = match[1]
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    # A partial clone must not contact a promisor remote on the offline path.
+    env.update(GIT_NO_LAZY_FETCH="1", GIT_TERMINAL_PROMPT="0")
+    result = subprocess.run(["git", "-C", GIT_SOURCE, "archive", "--format=tar.gz",
+                             f"--prefix=godot-{revision}/", f"--output={output.absolute()}", revision],
+                            env=env, capture_output=True)
+    if result.returncode or sha(output) != checksum:
+        output.unlink(missing_ok=True)
+        return False
+    check_revision(output, revision)
+    return True
+
+
 def fetch_archive(archive, url, checksum, offline):
     if archive.is_symlink():
         raise ValueError(f"Linked source archive: {archive}")
     if archive.is_file() and sha(archive) == checksum:
         return
-    if offline:
-        raise ValueError(f"Missing or invalid source archive: {archive}")
-    with tempfile.TemporaryDirectory(dir=BUILD) as scratch:
+    archive.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=archive.parent) as scratch:
         part = Path(scratch) / archive.name
+        if not archive.exists() and local_archive(part, checksum):
+            part.replace(archive)
+            print(f"Restored {archive.name} from a checked local Git archive.")
+            return
+        if offline:
+            raise ValueError(f"Missing or invalid source archive: {archive}")
         subprocess.run(["curl", "-fsSL", "--retry", "2", "-o", part, url], check=True)
         if sha(part) != checksum:
             raise ValueError(f"Checksum mismatch for {url}")

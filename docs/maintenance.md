@@ -75,10 +75,16 @@ A different host may need a different accessibility configuration.
 
 ### Unpublished candidates
 
-For a local Git commit, a Codeload archive may be unavailable. Use the full
-commit ID for both the Git object and the archive prefix. Run the following
-from GodotApple with `REV` and `ENGINE` set to the commit and local checkout.
-Run it separately for the parent if that archive is also unavailable.
+When a pinned tarball is missing, setup and offline checks try the sibling
+`../godot` checkout first. Set `GODOT_SOURCE` to select another local checkout.
+The recovery command disables lazy Git fetches. It accepts only the exact
+locked SHA-256 and Git commit comment. Online setup falls back to Codeload
+when Git cannot supply those bytes. Offline checks stop on a mismatch.
+An existing corrupt archive remains a verification error offline.
+
+To create a candidate lock, run the following from GodotApple with `REV`
+set to the full commit ID and `ENGINE` set to the local checkout. Repeat for
+the parent if its archive is also unpublished.
 
 ```sh
 mkdir -p build
