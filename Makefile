@@ -35,3 +35,17 @@ test-gles: test-fork
 .PHONY: probe-simulator-gpu
 probe-simulator-gpu:
 	$(PYTHON) -IB tests/simulator_gpu.py
+
+# Explicit recovery when Homebrew has advanced past the signed-off toolchain.
+# UV from the environment or command line remains authoritative.
+ifneq ($(wildcard build/tools/uv-0.13.16),)
+export UV ?= $(CURDIR)/build/tools/uv-0.13.16
+endif
+
+.PHONY: restore-uv review-gles
+restore-uv:
+	$(PYTHON) -IB tools/restore_uv.py
+
+GODOT_SOURCE ?= ../godot
+review-gles: test-gles
+	$(PYTHON) -IB tests/review_gles.py "$(GODOT_SOURCE)"

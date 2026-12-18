@@ -227,3 +227,17 @@ reported Apple1 and Apple2 only. The pinned Metal driver requires Apple4
 and relies on cube arrays. Keep the simulator on OpenGL until these
 requirements are satisfied or an upstream fallback is independently tested.
 The experiment leaves those SDK and synchronization changes out of the package.
+
+## Reproduce the GLES review
+
+Run `make review-gles GODOT_SOURCE=../godot` with both Casa branches and
+`upstream/master` available locally. This checks the archive difference, runs
+the Simulator control and verifies the exact source blobs against the 4.9
+candidate. It never fetches or publishes a branch. See the
+[engine review notes](docs/gles-review.md).
+
+If Homebrew has moved past 0.13.16, run `make restore-uv` once on Apple
+Silicon. It downloads only the locked Homebrew bottle and checks both the
+archive and binary digests. Subsequent make calls prefer this private copy.
+Set `UV` to override it explicitly. Delete `build/tools/uv-0.13.16` to resume
+PATH lookup. The compiler and toolchain checks remain in force.
