@@ -131,14 +131,14 @@ diff --git a/platform/ios/display_server_ios.mm b/platform/ios/display_server_io
  	print_line(String::utf8([string UTF8String]));
 -#if __IPHONE_OS_VERSION_MAX_ALLOWED >= 270100
 -	if (@available(iOS 27.1, *)) {
--		if (!GDTAppDelegateService.viewController.godotView.hingeClosed) {
+-		if (GDTAppDelegateService.viewController.godotView.hingeStatus == DisplayServerEnums::SCREEN_HINGE_STATUS_FULLY_OPEN || GDTAppDelegateService.viewController.godotView.hingeStatus == DisplayServerEnums::SCREEN_HINGE_STATUS_PARTIALLY_OPEN) {
 -			NSDictionary *iOSModelToDPI = [GDTDeviceMetrics dpiListInternal];
 -			for (NSArray *keyArray in iOSModelToDPI) {
 -				if ([keyArray containsObject:string]) {
 -					NSNumber *value = iOSModelToDPI[keyArray];
 -					return [value intValue];
 -				}
-+	if (!GDTAppDelegateService.viewController.godotView.hingeClosed) {
++	if (GDTAppDelegateService.viewController.godotView.hingeStatus == DisplayServerEnums::SCREEN_HINGE_STATUS_FULLY_OPEN || GDTAppDelegateService.viewController.godotView.hingeStatus == DisplayServerEnums::SCREEN_HINGE_STATUS_PARTIALLY_OPEN) {
 +		NSDictionary *iOSModelToDPI = [GDTDeviceMetrics dpiListInternal];
 +		for (NSArray *keyArray in iOSModelToDPI) {
 +			if ([keyArray containsObject:string]) {
@@ -213,7 +213,7 @@ diff --git a/platform/ios/display_server_ios.mm b/platform/ios/display_server_io
 diff --git a/drivers/apple_embedded/godot_view_apple_embedded.mm b/drivers/apple_embedded/godot_view_apple_embedded.mm
 --- a/drivers/apple_embedded/godot_view_apple_embedded.mm
 +++ b/drivers/apple_embedded/godot_view_apple_embedded.mm
-@@ -128,22 +128,16 @@
+@@ -128,32 +128,26 @@
  	last_edr_headroom = 0.0;
  
  #if !defined(VISIONOS_ENABLED)
@@ -223,7 +223,17 @@ diff --git a/drivers/apple_embedded/godot_view_apple_embedded.mm b/drivers/apple
 -		__weak GDTView *weak_self = self;
 -		[self addInteraction:[[UIHingeInteraction alloc] initWithUpdateHandler:^(UIHingeInteraction *interaction, UIHingeInteractionUpdate *update) {
 -			if (update.hinge) {
--				weak_self.hingeClosed = update.hinge.status == UIHingeStatusClosed;
+-				if (update.hinge.status == UIHingeStatusClosed) {
+-					weak_self.hingeStatus = DisplayServerEnums::SCREEN_HINGE_STATUS_CLOSED;
+-				} else if (update.hinge.status == UIHingeStatusFullyOpen) {
+-					weak_self.hingeStatus = DisplayServerEnums::SCREEN_HINGE_STATUS_FULLY_OPEN;
+-				} else if (update.hinge.status == UIHingeStatusPartiallyOpen) {
+-					weak_self.hingeStatus = DisplayServerEnums::SCREEN_HINGE_STATUS_PARTIALLY_OPEN;
+-				}
+-				weak_self.hingeAngle = update.hinge.angle;
+-				if (DisplayServerAppleEmbedded::get_singleton()) {
+-					DisplayServerAppleEmbedded::get_singleton()->send_window_event(DisplayServerEnums::WINDOW_EVENT_HINGE_STATUS_CHANGED);
+-				}
 -			}
 -		}]];
 -	}
@@ -231,7 +241,17 @@ diff --git a/drivers/apple_embedded/godot_view_apple_embedded.mm b/drivers/apple
 +	__weak GDTView *weak_self = self;
 +	[self addInteraction:[[UIHingeInteraction alloc] initWithUpdateHandler:^(UIHingeInteraction *interaction, UIHingeInteractionUpdate *update) {
 +		if (update.hinge) {
-+			weak_self.hingeClosed = update.hinge.status == UIHingeStatusClosed;
++			if (update.hinge.status == UIHingeStatusClosed) {
++				weak_self.hingeStatus = DisplayServerEnums::SCREEN_HINGE_STATUS_CLOSED;
++			} else if (update.hinge.status == UIHingeStatusFullyOpen) {
++				weak_self.hingeStatus = DisplayServerEnums::SCREEN_HINGE_STATUS_FULLY_OPEN;
++			} else if (update.hinge.status == UIHingeStatusPartiallyOpen) {
++				weak_self.hingeStatus = DisplayServerEnums::SCREEN_HINGE_STATUS_PARTIALLY_OPEN;
++			}
++			weak_self.hingeAngle = update.hinge.angle;
++			if (DisplayServerAppleEmbedded::get_singleton()) {
++				DisplayServerAppleEmbedded::get_singleton()->send_window_event(DisplayServerEnums::WINDOW_EVENT_HINGE_STATUS_CHANGED);
++			}
 +		}
 +	}]];
  #endif

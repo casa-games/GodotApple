@@ -2,7 +2,7 @@
 
 ## Ownership
 
-The source lock pins the official editor and runtime line. The Apple adapter
+The source lock pins the shared editor and runtime to the same commit. The Apple adapter
 removes the standalone app entry point, exposes the native surface, forwards
 touch and resize events, and registers the display server. Only one embedded
 engine instance can own that surface. The host must keep the layer alive until
@@ -34,15 +34,15 @@ A different host may need a different accessibility configuration.
 
 ## Engine upgrades
 
-1. Confirm the upstream archive, independent SHA-256 and Git commit for the
-   new stable release. Record them under `upstream_sha256` and
-   `upstream_revision` in [the lock](../config/godot.json). Review the
-   exact delta from that commit to the Casa native branch using
-   `git diff <upstream> <native>`. Download the fork tarball by commit,
-   verify its contents against Git and record its SHA-256 and commit in
-   `sha256` and `revision`. Keep experimental branches out of the lock.
-   Update both references in [NOTICE](../NOTICE) and refresh
-   `LICENSE.txt`, `COPYRIGHT.txt` and `AUTHORS.md` from the verified archive.
+1. Record the full upstream commit and SHA-256 of its Codeload tarball in
+   `upstream_revision` and `upstream_sha256` in [the lock](../config/godot.json).
+   Record the matching native commit, archive SHA-256 and actual engine
+   version in `revision`, `sha256` and `version`. While carrying the fix,
+   `repository` is `casa-games/godot`. Compare the commits with
+   `git diff <upstream> <native>`. The archives must agree on every path,
+   executable bit and file byte except for the exact GLES initialization
+   change. Refresh the source links in [NOTICE](../NOTICE), the README and
+   the three upstream notice files from the verified native archive.
 2. Review all patches and native files together against the corresponding
    upstream changes. Drop patches once upstream support passes the same host
    checks. A conflicting native file intentionally stops extraction.
@@ -50,8 +50,8 @@ A different host may need a different accessibility configuration.
    host's Clang declarations against the resulting headers and generated
    bindings against the matching engine API. A matching version number alone
    cannot establish binary compatibility.
-4. Run `make test` and `make test-abi` with the matching editor. Check a
-   fresh build as well as an incremental one using `make build`,
+4. Run `make test`, `make editor` and `make test-abi`. Check a fresh build
+   with `make rebuild` and cache reuse with `make build`. Run
    `make verify-artifact`, `make verify` and `make package`. Repeat the
    package checksum verification from the [README](../README.md).
    Also build the separate [strict editor](../README.md#test-the-bindings-without-legacy-engine-apis)
@@ -59,8 +59,10 @@ A different host may need a different accessibility configuration.
    deprecated functions in `tests/abi/run.py` against the updated resolver.
    Run [`make test-gles`](../README.md#check-native-gles-timestamps) against
    the built simulator library. If the pristine engine also returns zero
-   across the control, review the upstream fix, retire the fork change
-   and keep checking the packaged result.
+   across the control, review the upstream change. To retire the fix, set
+   `repository` to `godotengine/godot` and make both revision and digest
+   pairs identical. Rebuild and require the packaged getter to return zero
+   for every tested slot. A matching revision alone cannot prove the fix.
    Run `make probe-metal` independently when evaluating renderer changes.
 5. Export a new sample pack with the matching editor using clean imports.
    Exercise first frame, tap, cancellation, resizing, background/foreground
@@ -70,6 +72,37 @@ A different host may need a different accessibility configuration.
    `Notices/GodotApple.txt`. Review upstream attribution and bundled notices.
    Record the tested versions and checksums. Keep test applications and
    private data out of the engine archive.
+
+### Unpublished candidates
+
+For a local Git commit, a Codeload archive may be unavailable. Use the full
+commit ID for both the Git object and the archive prefix. Run the following
+from GodotApple with `REV` and `ENGINE` set to the commit and local checkout.
+Run it separately for the parent if that archive is also unavailable.
+
+```sh
+mkdir -p build
+git -C "$ENGINE" archive --format=tar.gz --prefix="godot-$REV/" \
+  --output="$PWD/build/godot-$REV.tar.gz" "$REV"
+shasum -a 256 "build/godot-$REV.tar.gz"
+```
+
+Use the digest of the actual compressed bytes in the candidate lock. Preserve
+those archives for offline use. A Codeload tarball can have different bytes
+for the same Git tree. Recheck both the digest and contents before changing
+archive providers. No build publishes Git objects or generated artifacts.
+
+### Cache scope
+
+The framework cache key includes both source revisions and checksums, Apple
+patches, native files, compiler and SDK identity, flags, wheel requirements,
+native build scripts and notices. The editor has its own cache. A damaged
+staged archive is restored from a matching verified entry when available.
+A bad cache entry cannot replace a working stage. A cache miss can reuse
+SCons objects only after comparing the corresponding source tree. The full
+offline checks and GLES probes require that tree and both locked archives.
+Keep these when preserving a reproducible local build. Use `make rebuild`
+if the incremental tree has been removed.
 
 ## Apple API checks
 

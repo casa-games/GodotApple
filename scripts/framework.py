@@ -1,5 +1,6 @@
 """Build and validate both libgodot slices for an iOS host."""
 import mmap
+import os
 import plistlib
 import re
 import shutil
@@ -34,8 +35,11 @@ def compile_targets(tree, flags, jobs, log, targets=()):
     if failed.exists():
         raise ValueError(f"Previous build reported diagnostics. Move {tree} aside for a fresh compilation.")
     command = [PYTHON, "-IB", "-m", "SCons", *COMMON, *flags, f"-j{jobs}", *targets]
+    env = dict(os.environ, BUILD_NAME="custom_build", GIT_CEILING_DIRECTORIES=str(tree.parent))
+    for name in ("SCONSFLAGS", "SCONS_LIB_DIR", "GODOT_VERSION_STATUS", "GIT_DIR", "GIT_WORK_TREE"):
+        env.pop(name, None)
     with log.open("w") as output:
-        result = subprocess.run(command, cwd=tree, stdout=output, stderr=subprocess.STDOUT)
+        result = subprocess.run(command, cwd=tree, env=env, stdout=output, stderr=subprocess.STDOUT)
     diagnostics = [s for s in log.read_text().splitlines() if re.search(r"warning:|error:", s, re.I)]
     if diagnostics:
         failed.touch()

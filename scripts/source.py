@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import tarfile
 import tempfile
@@ -13,10 +14,11 @@ LOCK = json.loads((ROOT / "config/godot.json").read_text())
 VERSION = LOCK["version"]
 ARCHIVE = BUILD / f"godot-{LOCK['revision']}.tar.gz"
 URL = f"https://codeload.github.com/{LOCK['repository']}/tar.gz/{LOCK['revision']}"
-UPSTREAM = BUILD / f"godot-{VERSION}.tar.xz"
-UPSTREAM_URL = f"https://github.com/godotengine/godot-builds/releases/download/{VERSION}/{UPSTREAM.name}"
+UPSTREAM = BUILD / f"godot-{LOCK['upstream_revision']}.tar.gz"
+UPSTREAM_URL = f"https://codeload.github.com/godotengine/godot/tar.gz/{LOCK['upstream_revision']}"
 PATCHES = [ROOT / "patches" / name for name in ("ios-embedding.patch", "ios-sdk.patch")]
 NATIVE = ROOT / "native"
+TIMING = "drivers/gles3/storage/utilities.cpp"
 
 
 def sha(path):
@@ -36,6 +38,8 @@ def files(root):
 
 
 def fetch_archive(archive, url, checksum, offline):
+    if archive.is_symlink():
+        raise ValueError(f"Linked source archive: {archive}")
     if archive.is_file() and sha(archive) == checksum:
         return
     if offline:
@@ -48,13 +52,37 @@ def fetch_archive(archive, url, checksum, offline):
         part.replace(archive)
 
 
+def has_gles_patch(lock):
+    """Retirement uses the exact same upstream tarball for both roles."""
+    for field in ("revision", "upstream_revision"):
+        if not re.fullmatch("[0-9a-f]{40}", lock[field]):
+            raise ValueError(f"Expected a full engine commit in {field}")
+    for field in ("sha256", "upstream_sha256"):
+        if not re.fullmatch("[0-9a-f]{64}", lock[field]):
+            raise ValueError(f"Expected a SHA-256 digest in {field}")
+    patched = lock["revision"] != lock["upstream_revision"]
+    repository = "casa-games/godot" if patched else "godotengine/godot"
+    if lock["repository"] != repository or patched != (lock["sha256"] != lock["upstream_sha256"]):
+        raise ValueError("Inconsistent native repository, parent or archive checksums")
+    return patched
+
+
+def check_revision(archive, revision):
+    with tarfile.open(archive, "r:gz") as bundle:
+        if bundle.pax_headers.get("comment") != revision:
+            raise ValueError("Unexpected Godot fork revision")
+
+
 def fetch_upstream(offline):
-    """The official editor, strict ABI build and failing control use upstream."""
+    """Keep the unmodified parent as the timing regression control."""
     fetch_archive(UPSTREAM, UPSTREAM_URL, LOCK["upstream_sha256"], offline)
+    check_revision(UPSTREAM, LOCK["upstream_revision"])
 
 
 def fetch(offline):
-    fetch_archive(ARCHIVE, URL, LOCK["sha256"], offline)
+    if has_gles_patch(LOCK):
+        fetch_archive(ARCHIVE, URL, LOCK["sha256"], offline)
+        check_revision(ARCHIVE, LOCK["revision"])
     # Cache the independent control during setup so test-gles works offline.
     fetch_upstream(offline)
 
@@ -62,9 +90,7 @@ def fetch(offline):
 def unpack_fork(archive, revision, stage):
     # GitHub tarballs carry the commit in a global PAX header. Godot reads
     # .git/HEAD in source distributions to embed that hash in the library.
-    with tarfile.open(archive, "r:gz") as bundle:
-        if bundle.pax_headers.get("comment") != revision:
-            raise ValueError("Unexpected Godot fork revision")
+    check_revision(archive, revision)
     subprocess.run(["tar", "-xf", archive, "-C", stage], check=True)
     tree = stage / f"godot-{revision}"
     (tree / ".git").mkdir()
@@ -72,8 +98,17 @@ def unpack_fork(archive, revision, stage):
     return tree
 
 
+def check_version(tree, version):
+    fields = dict(re.findall(r'^(major|minor|patch|status) = "?([a-z0-9]+)"?$', (tree / "version.py").read_text(), re.M))
+    patch = "" if fields["patch"] == "0" else "." + fields["patch"]
+    observed = f"{fields['major']}.{fields['minor']}{patch}-{fields['status']}"
+    if observed != version:
+        raise ValueError(f"Engine source declares {observed}, expected {version}")
+
+
 def extract(stage):
     tree = unpack_fork(ARCHIVE, LOCK["revision"], stage)
+    check_version(tree, VERSION)
     for file in ("LICENSE.txt", "AUTHORS.md", "COPYRIGHT.txt"):
         if sha(tree / file) != sha(ROOT / "notices" / file):
             raise ValueError(f"Update the bundled upstream notice {file}")
@@ -114,6 +149,8 @@ def compare_sources(clean, cached):
 
 def prepare(destination, offline):
     fetch(offline)
+    if not destination.exists() and not offline:
+        verify_delta()
     with tempfile.TemporaryDirectory(dir=BUILD) as scratch:
         tree = extract(Path(scratch))
         if destination.exists():
@@ -122,3 +159,52 @@ def prepare(destination, offline):
             raise ValueError(f"Missing compiled source directory: {destination}")
         else:
             tree.rename(destination)
+
+
+def check_timing_change(before, after):
+    """Require exactly the reviewed allocation fix while we carry the fork."""
+    original = b"\t\tframes[i].timestamp_result_values.resize(max_timestamp_query_elements);"
+    initialized = (b"\t\t// Native GLES has no GL_TIMESTAMP query. Keep its unavailable GPU samples at zero.\n"
+                   b"\t\tframes[i].timestamp_result_values.resize_initialized(max_timestamp_query_elements);")
+    if before.count(original) != 1 or before.replace(original, initialized) != after:
+        raise ValueError("Unexpected fork delta in the GLES timestamp implementation")
+
+
+def contents(archive, revision):
+    files = {}
+    with tarfile.open(archive, "r:gz", stream=True) as bundle:
+        if bundle.pax_headers.get("comment") != revision:
+            raise ValueError("Wrong archive revision")
+        for item in bundle:
+            root, _, name = item.name.partition("/")
+            if root != "godot-" + revision or name in files:
+                raise ValueError(f"Unexpected archive entry {item.name}")
+            if item.isdir():
+                continue
+            if not item.isfile():
+                raise ValueError(f"Expected regular file {item.name}")
+            with bundle.extractfile(item) as stream:
+                # Keep this one file for checking the hunk, not only its path.
+                payload = stream.read() if name == TIMING else hashlib.file_digest(stream, "sha256").digest()
+                files[name] = (item.mode & 0o111, payload)
+    return files
+
+
+def check_delta(base, native):
+    names = base.keys() | native.keys()
+    changed = {name for name in names if base.get(name) != native.get(name)}
+    if changed != {TIMING} or TIMING not in base or TIMING not in native:
+        raise ValueError(f"Review fork delta, changed paths include {sorted(changed)[:8]}")
+    mode, before = base[TIMING]
+    check_timing_change(before, native[TIMING][1])
+    if mode != native[TIMING][0]:
+        raise ValueError("Unexpected fork delta in executable bits")
+    return len(names)
+
+
+def verify_delta():
+    if has_gles_patch(LOCK):
+        count = check_delta(contents(UPSTREAM, LOCK["upstream_revision"]), contents(ARCHIVE, LOCK["revision"]))
+        print(f"Verified {count} files. Only the GLES initialization change differs from upstream.")
+    else:
+        print("Both roles use the same checked upstream archive. Run test-gles to verify packaged behavior.")

@@ -1,11 +1,19 @@
 export PATH := /opt/homebrew/bin:$(PATH)
 PYTHON ?= python3.15
 JOBS ?= 6
-GODOT_BIN ?= /Applications/Godot.app/Contents/MacOS/Godot
+.DEFAULT_GOAL := build
+GODOT_BIN ?= $(shell $(PYTHON) -IB scripts/editor.py path)
+
+.PHONY: editor editor-check rebuild
+editor:
+	$(PYTHON) -IB scripts/editor.py setup -j $(JOBS)
+
+editor-check:
+	$(PYTHON) -IB scripts/editor.py verify
 
 .PHONY: doctor build verify verify-artifact package test test-abi probe-metal strict-editor verify-strict strict-path
 
-build verify package doctor probe-metal:
+build rebuild verify package doctor probe-metal:
 	$(PYTHON) -EBs scripts/runtime.py $@ -j $(JOBS)
 
 FRAMEWORK ?= build/libgodot.xcframework
@@ -15,7 +23,7 @@ verify-artifact:
 test:
 	$(PYTHON) -EBs -m unittest discover -s tests -v
 
-test-abi:
+test-abi: editor-check
 	$(PYTHON) -IB tests/abi/run.py "$(GODOT_BIN)"
 
 strict-editor verify-strict strict-path:

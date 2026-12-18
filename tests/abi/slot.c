@@ -1,4 +1,4 @@
-/* Standalone GDExtension ABI test, restricted to the 64-bit Godot 4.8 API.
+/* Standalone GDExtension ABI test, restricted to the 64-bit Godot 4.9 API.
  * Return slots always have room for a full eight-byte result. */
 #include "gdextension_interface.h"
 #include <inttypes.h>

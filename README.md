@@ -9,19 +9,19 @@ For the SwiftUI sample, follow the [SwiftGodotKit setup guide](https://github.co
 It pins all three source revisions and stages the library before Xcode opens
 the package. The instructions below build the native engine on its own.
 
-The native library builds from [Casa Games’ Godot 4.8 source](https://github.com/casa-games/godot/commit/beba57516cbe014677904d49ec1de45a4eb38ab5).
+The native library and [shared macOS editor](docs/editor.md) use the same
+[Godot 4.9-dev commit](https://github.com/casa-games/godot/commit/a34b590051552926cac00d93e03d76b5a5b2dba8).
 The fork initializes unavailable GLES timestamps once per renderer. Desktop
 GL can overwrite them with valid measurements. GodotApple adds the
 [embedding adapter](patches/ios-embedding.patch), [native files](native) and
 [SDK changes](patches/ios-sdk.patch). [NOTICE](NOTICE) credits the authors.
 
-The [lock](config/godot.json) pins two archives. The native revision and
-SHA-256 identify the fork. The upstream revision and SHA-256 identify
-[official 4.8 stable](https://github.com/godotengine/godot-builds/releases/tag/4.8-stable)
-for editor compatibility, strict ABI checks and the independent GLES control.
-Setup downloads both and checks each digest. It verifies the native Git
-archive's commit header before embedding that revision in the binary.
-Neither build follows a branch or requires a sibling Godot checkout.
+The [source lock](config/godot.json) pins the native commit and its
+[upstream parent](https://github.com/godotengine/godot/commit/a7f39f70ebe0a8a03018e136473c2d10f0d344a7).
+The parent supplies the independent GLES control and the deprecated-API test
+host. Each source archive is keyed by the full Git revision. Setup verifies
+the SHA-256 and embedded Git commit before using it. A build of these
+published commits needs neither a moving branch nor a sibling checkout.
 
 ## License
 
@@ -55,6 +55,14 @@ interpreter changes and syncs the SCons wheel against the hash in
 [requirements.txt](requirements.txt). Follow `build/simulator.log` and
 `build/device.log` during compilation.
 
+On repeat runs, `make build` checks the complete input record, receipt and
+all framework bytes before skipping compilation. A previous revision can
+be restored from `build/frameworks/<revision>/<input digest>/`. The script
+copies the complete framework and receipt together. APFS can share
+unchanged file storage. The cache is local to this checkout. Keep it trusted.
+To force fresh compilation without removing a previous output, run
+`make rebuild`. Both commands use the same staging paths.
+
 | Output | Contents |
 | --- | --- |
 | `build/libgodot.xcframework` | Static archives, generated headers and notices |
@@ -83,12 +91,12 @@ and comparison with the build tree. Use the full check before packaging.
 
 Run `make test-gles` after `make build` with the iOS 27.3 Simulator runtime
 installed. First, `make test-fork` compares file contents and executable bits
-in the two source archives, excluding the official release’s Git HEAD metadata.
-The only expected difference is `drivers/gles3/storage/utilities.cpp`.
+in the two commit archives. It accepts only the reviewed initialization change
+in `drivers/gles3/storage/utilities.cpp`, rejecting even unrelated edits in that file.
 The [test](tests/gles_timestamps.py) verifies the local receipt
 and sources. It links two small programs against the simulator archive and
 runs both in one disposable simulator. The control uses the original Godot
-GLES utilities translation unit from the official archive. The other
+GLES utilities translation unit from the parent archive. The other
 program exercises the packaged implementation.
 
 Both programs give new query-sized allocations a sequence spaced one millisecond apart.
@@ -98,15 +106,18 @@ timestamp getter. All 768 control slots must show the allocator pattern.
 The packaged getter must return zero for each unavailable measurement.
 This checks storage initialization independently of scene rendering or
 a host's reporting filters. Only the test programs override allocation.
-A future upstream fix should make the control fail and trigger a review of the fork delta.
+When upstream fixes the issue, [retire the fork](docs/maintenance.md#engine-upgrades).
+An upstream-only lock skips the obsolete negative control. The packaged
+test still checks the allocator pattern and requires all 768 zeros.
 
 ## Check the native API
 
-Run this optional test on Apple silicon with the [official macOS editor](https://github.com/godotengine/godot-builds/releases/tag/4.8-stable)
-matching [the engine lock](config/godot.json). It works before the iOS build.
+Use the [shared macOS editor](docs/editor.md) built from the same source
+commit as the native runtime. The ABI check works before the iOS build.
 
 ```sh
-make test-abi GODOT_BIN=/Applications/Godot.app/Contents/MacOS/Godot
+make editor
+make test-abi
 ```
 
 The [probe](tests/abi) exports the editor's C header and interface JSON in a
@@ -124,7 +135,7 @@ tests to verify bindings, rendering and host lifecycle.
 ## Test the bindings without legacy engine APIs
 
 To check the [SwiftGodot migration](https://github.com/migueldeicaza/SwiftGodot/issues/810),
-build a separate arm64 macOS editor from the official source in the lock. The first command
+build a separate arm64 macOS editor from the upstream parent in the lock. The first command
 builds with `deprecated=no` and runs the native probes. The second repeats the
 checks offline after comparing the sources, toolchain and binary digest.
 
@@ -135,12 +146,12 @@ make -s strict-path
 ```
 
 Use the absolute path from the third command for the second pass of the
-Swift binding tests. Keep the official editor for the
-baseline. This test host uses the archive timestamp adjustment alone. It
+Swift binding tests. Use the shared editor for the baseline. This test host uses the archive timestamp adjustment alone. It
 leaves the iOS XCFramework, receipt and renderer choices unchanged.
 
-Both 4.8 editors describe 179 functions. The official editor resolves all of
-them. The strict editor rejects 17 deprecated functions including the old
+The probe expects the regular editor to resolve every entry in its generated
+interface inventory. It expects the strict editor to reject deprecated
+functions including the old
 construction and class registration calls. The probe checks each expected
 lookup diagnostic in a separate process. Even this build retains the deprecated
 UTF-8 and UTF-16 string constructors that take a length, so keep the static
@@ -160,8 +171,8 @@ Apple framework dependencies and native startup code.
 
 For a host with a staging script, pass `build/libgodot.xcframework` and keep
 `build/libgodot.json` alongside it. Compare the receipt's
-`inputs.godot.revision` to the pinned native revision. Compare the official editor
-against `inputs.godot.upstream_revision`. Verify every relative path
+`inputs.godot.revision` with the native and editor revision. Reserve
+`inputs.godot.upstream_revision` for the independent control. Verify every relative path
 and SHA-256 in `files` before replacing a working runtime. The receipt detects
 drift. A release consumer also needs a trusted checksum for the download.
 
@@ -230,10 +241,9 @@ The experiment leaves those SDK and synchronization changes out of the package.
 
 ## Reproduce the GLES review
 
-Run `make review-gles GODOT_SOURCE=../godot` with both Casa branches and
+Run `make review-gles GODOT_SOURCE=../godot` with both locked commits and
 `upstream/master` available locally. This checks the archive difference, runs
-the Simulator control and verifies the exact source blobs against the 4.9
-candidate. It never fetches or publishes a branch. See the
+the Simulator checks and verifies the current base and the exact change in Git. It never fetches or publishes a branch. See the
 [engine review notes](docs/gles-review.md).
 
 If Homebrew has moved past 0.13.16, run `make restore-uv` once on Apple

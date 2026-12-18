@@ -33,10 +33,11 @@ def build_probes(folder):
     # Supply the original translation unit ahead of the archive so the linker
     # uses the upstream constructor for the control. The actual check links
     # only the packaged implementation. Keep both builds out of the source cache.
-    original = folder / "utilities.cpp"
-    name = f"godot-{source.VERSION}/drivers/gles3/storage/utilities.cpp"
-    original.write_bytes(subprocess.check_output(["tar", "-xOf", source.UPSTREAM, name]))
-    run(*compiler, "-I", tree / "drivers/gles3/storage", original, library, "-o", folder / "control")
+    if source.has_gles_patch(source.LOCK):
+        original = folder / "utilities.cpp"
+        name = f"godot-{source.LOCK['upstream_revision']}/drivers/gles3/storage/utilities.cpp"
+        original.write_bytes(subprocess.check_output(["tar", "-xOf", source.UPSTREAM, name]))
+        run(*compiler, "-I", tree / "drivers/gles3/storage", original, library, "-o", folder / "control")
     run(*compiler, library, "-o", folder / "packaged")
     return ios
 
@@ -48,14 +49,21 @@ def probe():
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             ios = build_probes(folder)
         with simulator("GLES timestamps", ios) as device:
-            for name in ("control", "packaged"):
+            programs = ("control", "packaged") if source.has_gles_patch(source.LOCK) else ("packaged",)
+            for name in programs:
                 result = run("simctl", "spawn", device, folder / name)
-                count, zero, dirty = map(int, result.split())
-                print(f"{name}: {count} GPU slots, {zero} zero, {dirty} with allocator pattern")
-                if not count or (name == "control" and dirty != count):
-                    raise ValueError("Failed to reproduce stale timestamps. Reassess the patch and control.")
-                if name == "packaged" and zero != count:
-                    raise ValueError("Native GLES returned unavailable GPU timestamps as measurements")
+                validate_samples(name, result)
+
+
+def validate_samples(name, result):
+    count, zero, dirty = map(int, result.split())
+    print(f"{name}: {count} GPU slots, {zero} zero, {dirty} with allocator pattern")
+    if count != 768:
+        raise ValueError("Expected all three frames of 256 timestamp slots")
+    if name == "control" and (dirty != count or zero):
+        raise ValueError("Failed to reproduce stale timestamps. Reassess the patch and control.")
+    if name == "packaged" and (zero != count or dirty):
+        raise ValueError("Native GLES returned unavailable GPU timestamps as measurements")
 
 
 if __name__ == "__main__":

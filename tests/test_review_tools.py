@@ -28,13 +28,21 @@ class ReviewToolsTests(unittest.TestCase):
             download.assert_not_called()
 
     def test_review_rejects_base_drift_and_extra_changes(self):
+        base = review_gles.source.LOCK["upstream_revision"]
         for answers, error in [
-            (["base", "candidate", "old"], "master"),
-            (["base", "candidate", "base", "file.cpp"], "Unexpected"),
-            (["base", "candidate", "base", review_gles.TIMING, "", review_gles.TIMING, "",
-              "old", "different"], "Source differs"),
+            (["other"], "master"),
+            ([base, "other"], "Unexpected"),
+            ([base, base, "file.cpp"], "Unexpected"),
+            ([base, base, review_gles.TIMING, "", b"old", b"different"], "fork delta"),
         ]:
             with self.subTest(error=error), patch.object(
                 review_gles.subprocess, "check_output", side_effect=answers
-            ), self.assertRaisesRegex(ValueError, error):
+            ), patch.object(review_gles.source, "has_gles_patch", return_value=True), self.assertRaisesRegex(ValueError, error):
                 review_gles.review("local")
+
+    def test_review_has_no_candidate_branch_dependency_after_retirement(self):
+        with patch.object(review_gles.source, "has_gles_patch", return_value=False), patch.object(
+            review_gles.subprocess, "check_output", return_value=review_gles.source.LOCK["upstream_revision"]
+        ) as commands:
+            review_gles.review("local")
+        commands.assert_called_once()

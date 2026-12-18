@@ -1,11 +1,11 @@
 # GLES timestamps · local review
 
-The 4.8 runtime already includes [beba575](https://github.com/casa-games/godot/commit/beba57516cbe014677904d49ec1de45a4eb38ab5).
-For engine review use only the one-file [master port](https://github.com/casa-games/godot/commit/a34b590051552926cac00d93e03d76b5a5b2dba8).
+The native runtime and shared editor pin the one-file
+[master port](https://github.com/casa-games/godot/commit/a34b590051552926cac00d93e03d76b5a5b2dba8).
 It credits the [original GodotApple patch](https://github.com/casa-games/GodotApple/commit/d7a8e68446eb112ad3df35feed7b513e59c0d00c).
 The Apple packaging and app do not belong in the engine diff.
 
-## Candidate description for review
+## Implementation
 
 **Initialize unavailable GLES GPU timestamps to zero**
 
@@ -28,9 +28,10 @@ The test allocator is linked only into the two test executables.
 
 Run `make review-gles` after preparing the framework and both source archives.
 The check refuses unrelated or mismatched diffs, or a changed local master
-tip. The 4.8 control and packaged build share the same framework aside from
-the control translation unit. The checked master at `a7f39f70` has identical
-before and after utility sources. This is a source comparison on master.
+tip. The upstream control at `a7f39f70` and packaged build at `a34b5900` share
+the same framework aside from the control translation unit. The exact
+allocation change is checked across both compressed source archives and
+the local commits. An upstream-only lock keeps the packaged check.
 The prior independent 4.9 Simulator experiment saw a false 1 ms in 222 of
 240 controlled frames before and zero after. Normal allocations did not
 reliably reproduce it. No claim about speed or physical GPUs follows.

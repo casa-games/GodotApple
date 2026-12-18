@@ -22,7 +22,25 @@ extern "C" void *malloc(size_t size) {
     return memory;
 }
 
+// The packaged check must still challenge initialization when upstream has
+// absorbed the fix and the negative control is no longer available.
+static bool pattern_is_active() {
+    void *volatile memory = malloc(MAX_QUERIES * sizeof(uint64_t));
+    if (!memory) {
+        return false;
+    }
+    bool ok = true;
+    for (uint32_t i = 0; i < MAX_QUERIES; ++i) {
+        ok &= static_cast<volatile uint64_t *>(memory)[i] == sample(i);
+    }
+    free(memory);
+    return ok;
+}
+
 int main() {
+    if (!pattern_is_active()) {
+        return 4;
+    }
     @autoreleasepool {
         EAGLContext *context = [[EAGLContext alloc] initWithAPI:kEAGLRenderingAPIOpenGLES3];
         if (!context || ![EAGLContext setCurrentContext:context]) {

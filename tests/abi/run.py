@@ -44,7 +44,7 @@ def validate(log, mode, calls):
 
 
 def validate_interface(log, entries, strict):
-    # Godot 4.8 registers these two even with DISABLE_DEPRECATED defined.
+    # Godot registers these two even with DISABLE_DEPRECATED defined.
     retained = {"string_new_with_utf8_chars_and_len", "string_new_with_utf16_chars_and_len"}
     names = [item["name"] for item in entries]
     if not names or len(set(names)) != len(names):
@@ -71,8 +71,8 @@ def run(executable, work, strict=False):
     env.pop("GODOTAPPLE_ABI_INVENTORY", None)
     lock = json.loads((HERE.parents[1] / "config/godot.json").read_text())
     apple = json.loads((HERE.parents[1] / "config/apple.json").read_text())
-    kind = "custom_build" if strict else "official"
-    expected = lock["version"].replace("-", ".") + f".{kind}." + lock["upstream_revision"][:9]
+    revision = lock["upstream_revision" if strict else "revision"]
+    expected = lock["version"].replace("-", ".") + ".custom_build." + revision[:9]
     host = subprocess.check_output([executable, "--version"], cwd=work, env=env, text=True, timeout=30).strip()
     if host != expected:
         raise SystemExit(f"Expected Godot editor {expected}, found {host}")

@@ -15,7 +15,7 @@ import source
 import toolchain
 
 WORK = source.BUILD / "strict"
-TREE = WORK / f"godot-{source.VERSION}"
+TREE = WORK / f"godot-{source.LOCK['upstream_revision']}"
 EDITOR = TREE / "bin/godot.macos.editor.arm64"
 RECEIPT = WORK / "editor.json"
 FLAGS = ["platform=macos", "arch=arm64", "target=editor", "deprecated=no", "optimize=none",
@@ -25,10 +25,7 @@ FLAGS = ["platform=macos", "arch=arm64", "target=editor", "deprecated=no", "opti
 def prepare(offline):
     source.fetch_upstream(offline)
     with tempfile.TemporaryDirectory(dir=WORK) as scratch:
-        subprocess.run(["tar", "-xf", source.UPSTREAM, "-C", scratch], check=True)
-        clean = Path(scratch) / TREE.name
-        if (clean / ".git/HEAD").read_text().strip() != source.LOCK["upstream_revision"]:
-            raise ValueError("Unexpected Godot source revision")
+        clean = source.unpack_fork(source.UPSTREAM, source.LOCK["upstream_revision"], Path(scratch))
         # The archive has HEAD but no commit history. Reuse the timestamp fix
         # alone so that this host does not contain the iOS embedding changes.
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
