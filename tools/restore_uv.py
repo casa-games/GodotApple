@@ -8,10 +8,10 @@ import tarfile
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "0.13.16"
-# Homebrew/homebrew-core@6f997c573dfca43df2a693885faa48e3ca250b9f, arm64_golden_gate
-BOTTLE = "1f0e4282364e406ae58e39fc5a2c2810e08931c4536542fe24d317d2dbe9f546"
-BINARY = "e3e7adf82841fa23bfd6ac667a41def94e889798c13bc6f3f443fb272366bf41"
+VERSION = "0.14.0"
+# Homebrew/homebrew-core@23966588b49968f2bf5af3bcc42adc2ccb1986bf, arm64_golden_gate
+BOTTLE = "55e609da6436e7a1624f5cd6e058f61df738efbe58765368c3892f6b0c23a187"
+BINARY = "d8165c77681f6a2ec20207cb40aa9caffbc6e6cb4f87b8852fb27f68ed93d9ec"
 
 
 def verify(path, expected):

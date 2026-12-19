@@ -1,4 +1,5 @@
 import hashlib
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -11,11 +12,15 @@ import review_gles
 
 
 class ReviewToolsTests(unittest.TestCase):
+    def test_bottle_matches_configured_release(self):
+        config = json.loads((restore_uv.ROOT / "config/apple.json").read_text())
+        self.assertEqual(config["uv"], restore_uv.VERSION)
+
     def test_restore_checks_binary_even_when_cached(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         (root / "config").mkdir()
-        (root / "config/apple.json").write_text('{"uv":"0.13.16"}')
-        binary = root / "build/tools/uv-0.13.16"
+        (root / "config/apple.json").write_text(json.dumps({"uv": restore_uv.VERSION}))
+        binary = root / f"build/tools/uv-{restore_uv.VERSION}"
         binary.parent.mkdir(parents=True)
         binary.write_bytes(b"verified")
         with patch.object(restore_uv, "ROOT", root), patch.object(

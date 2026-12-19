@@ -40,7 +40,7 @@ GodotApple license in `GodotApple.txt`.
 Use an Apple silicon Mac with Git and the full Xcode installation selected.
 The [Apple configuration](config/apple.json) requires macOS 27.3 or newer.
 The pinned tools are Xcode 27.3, macOS and iOS SDKs 27.3, Apple Swift 6.4.4,
-Python 3.15.3 and uv 0.13.16.
+Python 3.15.3 and uv 0.14.0.
 Both the simulator and device builds target iOS 27.3. Run `make doctor` to
 check the selected tools and deployment declarations before downloading the
 locked source archives and SCons wheel. No app or signing identity is required.
@@ -254,8 +254,8 @@ the Simulator checks and verifies the change in Git. It requires the local
 fetches or publishes a branch. See the
 [engine review notes](docs/gles-review.md).
 
-If Homebrew has moved past 0.13.16, run `make restore-uv` once on Apple
+If Homebrew has moved past 0.14.0, run `make restore-uv` once on Apple
 Silicon. It downloads only the locked Homebrew bottle and checks both the
 archive and binary digests. Subsequent make calls prefer this private copy.
-Set `UV` to override it explicitly. Delete `build/tools/uv-0.13.16` to resume
+Set `UV` to override it explicitly. Delete `build/tools/uv-0.14.0` to resume
 PATH lookup. The compiler and toolchain checks remain in force.

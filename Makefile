@@ -46,8 +46,9 @@ probe-simulator-gpu:
 
 # Explicit recovery when Homebrew has advanced past the signed-off toolchain.
 # UV from the environment or command line remains authoritative.
-ifneq ($(wildcard build/tools/uv-0.13.16),)
-export UV ?= $(CURDIR)/build/tools/uv-0.13.16
+UV_PIN := $(shell /usr/bin/plutil -extract uv raw config/apple.json)
+ifneq ($(wildcard build/tools/uv-$(UV_PIN)),)
+export UV ?= $(CURDIR)/build/tools/uv-$(UV_PIN)
 endif
 
 .PHONY: restore-uv review-gles
