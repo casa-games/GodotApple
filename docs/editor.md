@@ -1,6 +1,6 @@
 # Shared editor
 
-Run `make editor` on Apple Silicon to compile a macOS editor from the same source archive as the embedded engine. The editor uses the source before applying the iOS host adapter. A new revision gets a separate directory under build/editors. Any number of sibling games can use this checkout.
+Run `make editor` on Apple Silicon to compile a macOS editor from the embedded engine's archive. Both use `revision` in the [source lock](../config/godot.json). The editor uses the source before applying the iOS host adapter. Each revision gets its own directory under `build/editors`. Any number of sibling games can use this checkout.
 
 - Use `python3.15 -IB scripts/editor.py path` to print the selected executable without starting it.
 - Use `make editor-check` to verify flags, source identity, local binary digest and reported version offline.

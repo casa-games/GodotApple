@@ -2,7 +2,8 @@
 
 ## Ownership
 
-The source lock pins the shared editor and runtime to the same commit. The Apple adapter
+The [source lock](../config/godot.json) pins the shared editor and runtime
+to the same commit. The Apple adapter
 removes the standalone app entry point, exposes the native surface, forwards
 touch and resize events, and registers the display server. Only one embedded
 engine instance can own that surface. The host must keep the layer alive until
@@ -34,15 +35,22 @@ A different host may need a different accessibility configuration.
 
 ## Engine upgrades
 
-1. Record the full upstream commit and SHA-256 of its Codeload tarball in
+Keep `master` in `casa-games/godot` as a clean mirror of upstream. Prepare
+`casa/runtime` on the selected upstream commit in an isolated checkout.
+While the GLES fix is needed, replay it as a single child of that commit.
+Keep earlier pinned commits reachable for rollback. Leave
+`fix/gles3-gpu-timestamps` in place for
+[upstream PR #126685](https://github.com/godotengine/godot/pull/126685).
+
+1. Record the full upstream commit and SHA-256 of the exact archive used in
    `upstream_revision` and `upstream_sha256` in [the lock](../config/godot.json).
    Record the matching native commit, archive SHA-256 and actual engine
    version in `revision`, `sha256` and `version`. While carrying the fix,
    `repository` is `casa-games/godot`. Compare the commits with
    `git diff <upstream> <native>`. The archives must agree on every path,
    executable bit and file byte except for the exact GLES initialization
-   change. Refresh the source links in [NOTICE](../NOTICE), the README and
-   the three upstream notice files from the verified native archive.
+   change. Refresh the source links in [NOTICE](../NOTICE) and copy the
+   three upstream notice files from the verified native archive.
 2. Review all patches and native files together against the corresponding
    upstream changes. Drop patches once upstream support passes the same host
    checks. A conflicting native file intentionally stops extraction.
@@ -82,9 +90,10 @@ locked SHA-256 and Git commit comment. Online setup falls back to Codeload
 when Git cannot supply those bytes. Offline checks stop on a mismatch.
 An existing corrupt archive remains a verification error offline.
 
-To create a candidate lock, run the following from GodotApple with `REV`
-set to the full commit ID and `ENGINE` set to the local checkout. Repeat for
-the parent if its archive is also unpublished.
+To create a candidate lock using Git archives, run the following from a
+fresh GodotApple checkout with `REV` set to the full commit ID and `ENGINE`
+set to the local Godot checkout. Repeat for the upstream base when it
+differs from the runtime.
 
 ```sh
 mkdir -p build

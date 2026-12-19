@@ -10,20 +10,22 @@ It pins all three source revisions and stages the library before Xcode opens
 the package. The instructions below build the native engine on its own.
 
 The native library and [shared macOS editor](docs/editor.md) use the same
-[Godot 4.9-dev commit](https://github.com/casa-games/godot/commit/a34b590051552926cac00d93e03d76b5a5b2dba8).
-The fork initializes unavailable GLES timestamps once per renderer. Desktop
-GL can overwrite them with valid measurements. GodotApple adds the
+Godot commit. The [source lock](config/godot.json) records that commit in
+`revision` and the unmodified Godot base in `upstream_revision`. Builds use
+these exact commits even as the branches advance.
+
+In the Casa Games Godot fork, `master` mirrors upstream. The `casa/runtime`
+branch carries one change on top of the selected base. It initializes
+unavailable GLES timestamps to zero once per renderer. Desktop GL can
+overwrite them with valid measurements. GodotApple adds the iOS
 [embedding adapter](patches/ios-embedding.patch), [native files](native) and
 [SDK changes](patches/ios-sdk.patch). [NOTICE](NOTICE) credits the authors.
 
-The [source lock](config/godot.json) pins the native commit and its
-[upstream parent](https://github.com/godotengine/godot/commit/a7f39f70ebe0a8a03018e136473c2d10f0d344a7).
-The parent supplies the independent GLES control and the deprecated-API test
-host. Each source archive is keyed by the full Git revision. Setup verifies
-the SHA-256 and embedded Git commit before using it. A build of these
-published commits needs neither a moving branch nor a sibling checkout.
-For unpublished candidates, a [local Godot checkout](docs/maintenance.md#unpublished-candidates)
-can restore missing commit archives offline when the exact bytes match the lock.
+The upstream base supplies the independent GLES control and the
+deprecated-API test host. Keep both source archives or a
+[local Godot checkout](docs/maintenance.md#unpublished-candidates) with
+both commits. Setup verifies each archive's SHA-256 and embedded commit.
+Git and GitHub can produce different compressed bytes for the same commit.
 
 ## License
 
@@ -230,22 +232,26 @@ device of a fresh simulated iPhone 15 Pro Max for the available Apple GPU
 families. It removes only that simulator on exit. A successful command
 reports what it found, including a blocked renderer.
 
-On SDK and runtime 27.3 all 15 objects compiled. An isolated full simulator
-link then exposed two unresolved metal-cpp constants, `MTLIOErrorDomain`
+#### Earlier experiment with Godot 4.8 stable
+
+All 15 objects compiled at `6b1d9928d` with SDK and runtime 27.3.
+An isolated full simulator link then exposed two unresolved metal-cpp constants, `MTLIOErrorDomain`
 and `MTLTensorDomain`. Resolving those with metal-cpp's weak constant
 macro allowed an experimental link. The simulator required private heaps.
 Godot's `GODOT_MTL_SYNC_MODE=none` selected native hazard tracking and
 got past that step. Display initialization still failed. The simulator
-reported Apple1 and Apple2 only. The pinned Metal driver requires Apple4
-and relies on cube arrays. Keep the simulator on OpenGL until these
+reported Apple1 and Apple2 only. The tested Metal driver required Apple4
+and relied on cube arrays. Keep the simulator on OpenGL until these
 requirements are satisfied or an upstream fallback is independently tested.
-The experiment leaves those SDK and synchronization changes out of the package.
+The package excludes those experimental SDK and synchronization changes.
 
 ## Reproduce the GLES review
 
 Run `make review-gles GODOT_SOURCE=../godot` with both locked commits and
-`upstream/master` available locally. This checks the archive difference, runs
-the Simulator checks and verifies the current base and the exact change in Git. It never fetches or publishes a branch. See the
+`upstream/master` available locally. The review compares both archives, runs
+the Simulator checks and verifies the change in Git. It requires the local
+`upstream/master` ref to match `upstream_revision` in the lock. It never
+fetches or publishes a branch. See the
 [engine review notes](docs/gles-review.md).
 
 If Homebrew has moved past 0.13.16, run `make restore-uv` once on Apple
