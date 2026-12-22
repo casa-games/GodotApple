@@ -1,8 +1,8 @@
 {
   "version": "4.9-dev",
   "repository": "casa-games/godot",
-  "revision": "ffaa47f29f9afc51028116e69a020b6f1b4ebdf1",
-  "sha256": "0c4ea4953e7dec02f9b8da403f41f3fe948792122c82e1f64f9d2bef4ae625be",
-  "upstream_revision": "1c20993ef3873430525f437aba20de7a7996c312",
-  "upstream_sha256": "ce1fdcda3aba9417a57e81126d4fe49ab7f90848642bf98749bc2cd24400e935"
+  "revision": "d8d03b3da8d20d8908fd217e94c8e73ce48f3383",
+  "sha256": "2bb735a1c5aa41f9fce8540a0838b768be365fe09cf0eb6aa3ae01749ae228f3",
+  "upstream_revision": "bcce1d90c2dba81ac578dc3732cf06150767f03b",
+  "upstream_sha256": "75c2797b2be155ae5d0dc15ab0c211943bc4d25f21668916bf12bd4876fafd49"
 }

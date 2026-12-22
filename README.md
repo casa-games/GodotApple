@@ -5,9 +5,12 @@ startup and gives Godot a rendering layer. The artifact is a two-slice
 `libgodot.xcframework` with C headers. SwiftGodot provides Swift bindings.
 SwiftGodotKit hosts the engine in a native view.
 
-For the SwiftUI sample, follow the [SwiftGodotKit setup guide](https://github.com/casa-games/SwiftGodotKit#start-here).
-It pins all three source revisions and stages the library before Xcode opens
-the package. The instructions below build the native engine on its own.
+Use the same annotated release tag for all three packages. The
+[SwiftGodotKit v0.4.0 setup guide](https://github.com/casa-games/SwiftGodotKit/tree/v0.4.0#start-here)
+shows how to clone the matching sources. Run `make engine-source` in
+that Kit checkout to recover the pinned sibling Godot tree before
+building the editor or framework on a new Mac. The command also works
+when a newer runtime has replaced this release on the branch.
 
 The native library and [shared macOS editor](docs/editor.md) use the same
 Godot commit. The [source lock](config/godot.json) records that commit in
@@ -46,6 +49,7 @@ check the selected tools and deployment declarations before downloading the
 locked source archives and SCons wheel. No app or signing identity is required.
 
 ```sh
+make restore-uv
 make doctor
 make test
 make build

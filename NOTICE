@@ -4,10 +4,10 @@ See notices/LICENSE.txt, notices/AUTHORS.md and notices/COPYRIGHT.txt,
 copied from the pinned Godot revision. Some covered components are optional.
 
 Native runtime source with the Casa Games GLES timing correction
-https://github.com/casa-games/godot/commit/ffaa47f29f9afc51028116e69a020b6f1b4ebdf1
+https://github.com/casa-games/godot/commit/d8d03b3da8d20d8908fd217e94c8e73ce48f3383
 
 Upstream engine base and test control
-https://github.com/godotengine/godot/tree/1c20993ef3873430525f437aba20de7a7996c312
+https://github.com/godotengine/godot/tree/bcce1d90c2dba81ac578dc3732cf06150767f03b
 
 The embedding patch and five native files adapt the work of Miguel de Icaza
 and contributors to SwiftGodotKit and its Godot fork to Godot 4.9 development.
