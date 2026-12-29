@@ -6,7 +6,7 @@ startup and gives Godot a rendering layer. The artifact is a two-slice
 SwiftGodotKit hosts the engine in a native view.
 
 Use the same annotated release tag for all three packages. The
-[SwiftGodotKit v0.4.0 setup guide](https://github.com/casa-games/SwiftGodotKit/tree/v0.4.0#start-here)
+[SwiftGodotKit v0.5.0 setup guide](https://github.com/casa-games/SwiftGodotKit/tree/v0.5.0#start-here)
 shows how to clone the matching sources. Run `make engine-source` in
 that Kit checkout to recover the pinned sibling Godot tree before
 building the editor or framework on a new Mac. The command also works
